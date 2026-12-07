@@ -4,6 +4,7 @@ import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Json;
 import com.enterprisebuddy.util.Py;
+import com.enterprisebuddy.util.Space;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -65,8 +66,23 @@ public final class Sim {
     }
 
     // ------------------------------------------------------------ database
-    private static Connection conn;
-    private static int depth;
+    /** One user's shop world. */
+    private static final class World {
+        Connection conn;
+        int depth;
+        boolean loaded, paused;
+        long clock, ratingsAt = -1;
+        double speed = 1, ticked;
+        final Map<Long, Double> ratings = new HashMap<>();
+        List<D> pool;
+    }
+
+    private static final Space.Own<World> WORLD = new Space.Own<>(World::new);
+
+    private static World w() {
+        return WORLD.get();
+    }
+
     private static D text;
 
     private static Path file() {
@@ -92,7 +108,7 @@ public final class Sim {
             try (InputStream in = new GZIPInputStream(Files.newInputStream(Disk.path("data/shopee/shopee_seed.db.gz")))) {
                 Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
             }
-            conn = open(tmp);
+            w().conn = open(tmp);
             run("BEGIN");
             shiftWorld((int) Math.floorDiv(System.currentTimeMillis() / 1000 - Py.lng(getMeta("sim_now", 0)), DAY));
             setMeta("speed", 1);
@@ -104,24 +120,23 @@ public final class Sim {
         } catch (IOException | SQLException e) {
             throw new IllegalStateException("cannot install the Shopee world: " + Py.msg(e), e);
         }
-        loaded = false;
-        pool = null;
-        ratingsAt = -1;
+        w().loaded = false;
+        w().pool = null;
+        w().ratingsAt = -1;
     }
 
     /** Closes the database (shutdown, reset). The next call reopens it. */
     public static synchronized void close() {
         try {
-            if (conn != null) conn.close();
+            if (w().conn != null) w().conn.close();
         } catch (SQLException ignored) {
             // nothing left to save
         }
-        conn = null;
+        w().conn = null;
     }
 
     /** Writes a consistent copy of the live world. */
-    public static synchronized void backup(Path target) throws IOException {
-        Files.deleteIfExists(target);
+    public static synchronized void backup(Path target) {
         run("VACUUM INTO ?", target.toAbsolutePath().toString());
     }
 
@@ -149,16 +164,16 @@ public final class Sim {
     }
 
     private static Connection db() throws SQLException {
-        if (conn == null) {
+        if (w().conn == null) {
             install(false);
-            conn = open(file());
-            try (var s = conn.createStatement()) {
+            w().conn = open(file());
+            try (var s = w().conn.createStatement()) {
                 s.execute("PRAGMA journal_mode = WAL");
                 s.execute("PRAGMA synchronous = NORMAL");
                 s.execute("PRAGMA busy_timeout = 15000");
             }
         }
-        return conn;
+        return w().conn;
     }
 
     private static PreparedStatement prepare(String sql, Object[] args) throws SQLException {
@@ -207,14 +222,14 @@ public final class Sim {
 
     /** Runs work in one transaction; nested calls join the outer one. */
     private static synchronized void tx(Runnable work) {
-        if (depth == 0) run("BEGIN IMMEDIATE");
-        depth++;
+        if (w().depth == 0) run("BEGIN IMMEDIATE");
+        w().depth++;
         boolean ok = false;
         try {
             work.run();
             ok = true;
         } finally {
-            if (--depth == 0) run(ok ? "COMMIT" : "ROLLBACK");
+            if (--w().depth == 0) run(ok ? "COMMIT" : "ROLLBACK");
         }
     }
 
@@ -242,27 +257,23 @@ public final class Sim {
     }
 
     // ------------------------------------------------------------ clock, time, randomness
-    private static boolean loaded, paused;
-    private static long clock;
-    private static double speed = 1;
-
     private static void loadClock() {
-        if (loaded) return;
-        clock = Py.lng(getMeta("sim_now", System.currentTimeMillis() / 1000));
-        speed = Py.num(getMeta("speed", 1));
-        paused = Py.truthy(getMeta("paused", false));
-        loaded = true;
+        if (w().loaded) return;
+        w().clock = Py.lng(getMeta("sim_now", System.currentTimeMillis() / 1000));
+        w().speed = Py.num(getMeta("speed", 1));
+        w().paused = Py.truthy(getMeta("paused", false));
+        w().loaded = true;
     }
 
     private static void saveClock() {
-        setMeta("sim_now", clock);
-        setMeta("speed", speed);
-        setMeta("paused", paused);
+        setMeta("sim_now", w().clock);
+        setMeta("speed", w().speed);
+        setMeta("paused", w().paused);
     }
 
     public static synchronized long now() {
         loadClock();
-        return clock;
+        return w().clock;
     }
 
     public static OffsetDateTime local(long ts) {
@@ -915,28 +926,23 @@ public final class Sim {
 
     private record Ctx(long id, D sim, double rating, boolean boosted, List<D> models, double[] listing) {}
 
-    private static long ratingsAt = -1;
-    private static final Map<Long, Double> RATINGS = new HashMap<>();
-
     private static List<Ctx> shelf(long t) {
-        if (ratingsAt != t / HOUR) {
-            ratingsAt = t / HOUR;
-            RATINGS.clear();
+        if (w().ratingsAt != t / HOUR) {
+            w().ratingsAt = t / HOUR;
+            w().ratings.clear();
         }
         List<Ctx> out = new ArrayList<>();
         for (D r : all("SELECT item_id, item_name, description, sim, boost_until FROM items WHERE item_status = 'NORMAL'")) {
             long id = r.lng("item_id");
-            out.add(new Ctx(id, jo(r.get("sim")), RATINGS.computeIfAbsent(id, k -> perceivedRating(id, t - 30L * DAY)), r.lng("boost_until") > t,
+            out.add(new Ctx(id, jo(r.get("sim")), w().ratings.computeIfAbsent(id, k -> perceivedRating(id, t - 30L * DAY)), r.lng("boost_until") > t,
                     all("SELECT model_id, price, stock, weight FROM models WHERE item_id = ?", id), listingScore(r.s("item_name"), r.s("description"))));
         }
         return out;
     }
 
-    private static List<D> pool;
-
     private static long buyer() {
-        if (pool == null) pool = all("SELECT buyer_user_id id, 0.25 + loyalty * loyalty * 2 w FROM buyers WHERE buyer_user_id > 1");
-        return weighted(pool, b -> b.f("w")).lng("id");
+        if (w().pool == null) w().pool = all("SELECT buyer_user_id id, 0.25 + loyalty * loyalty * 2 w FROM buyers WHERE buyer_user_id > 1");
+        return weighted(w().pool, b -> b.f("w")).lng("id");
     }
 
     private record Arrival(long at, Ctx item) {}
@@ -968,9 +974,9 @@ public final class Sim {
         }
         for (int i = poisson(0.32 * hf * df * hours); i > 0; i--) pending.add(new Arrival(t0 + (long) (RNG.nextDouble() * (t1 - t0)), null));
         pending.sort(Comparator.comparingLong(Arrival::at));
-        long end = clock;
+        long end = w().clock;
         for (Arrival a : pending) {
-            clock = a.at;
+            w().clock = a.at;
             try {
                 if (a.item == null) question(weighted(items, x -> x.sim.f("views")), 0.7);
                 else purchase(a.item, items);
@@ -978,7 +984,7 @@ public final class Sim {
                 // sold out meanwhile: the shopper walks away
             }
         }
-        clock = end;
+        w().clock = end;
     }
 
     private static void question(Ctx it, double faqChance) {
@@ -1186,7 +1192,7 @@ public final class Sim {
             if (rows.isEmpty()) return;
             for (D r : rows) {
                 run("DELETE FROM sched WHERE id = ?", r.get("id"));
-                clock = Math.max(clock, r.lng("due"));
+                w().clock = Math.max(w().clock, r.lng("due"));
                 try {
                     handle(r.s("kind"), r.s("ref"), jo(r.get("payload")));
                 } catch (ShopeeError ignored) {
@@ -1201,13 +1207,13 @@ public final class Sim {
     /** Runs the world forward in 10-minute steps. */
     static synchronized void advanceTo(long target) {
         loadClock();
-        while (clock < target) {
-            long t0 = clock, t1 = Math.min(target, t0 + 600);
+        while (w().clock < target) {
+            long t0 = w().clock, t1 = Math.min(target, t0 + 600);
             tx(() -> {
                 traffic(t0, t1);
                 processDue(t1);
-                clock = t1;
-                setMeta("sim_now", clock);
+                w().clock = t1;
+                setMeta("sim_now", w().clock);
             });
         }
     }
@@ -1282,53 +1288,33 @@ public final class Sim {
     }
 
     // ------------------------------------------------------------ live loop and controls
-    private static Thread loop;
-
-    /** Advances the world in the background; after downtime it catches up, at most a week of simulated time. */
-    public static synchronized void start() {
-        if (loop != null) return;
-        loop = new Thread(Sim::live, "shopee-sim");
-        loop.setDaemon(true);
-        loop.start();
-    }
-
-    private static void live() {
-        synchronized (Sim.class) {
-            loadClock();
-            if (speed == 1) clock = Math.max(clock, System.currentTimeMillis() / 1000 - 7 * DAY);
-        }
-        double last = System.currentTimeMillis() / 1000.0;
-        while (true) {
-            Py.sleep(2);
-            double real = System.currentTimeMillis() / 1000.0, elapsed = real - last;
-            last = real;
-            try {
-                synchronized (Sim.class) {
-                    loadClock();
-                    if (paused) continue;
-                    double target = clock + elapsed * speed;
-                    if (speed == 1 && clock < real - 60) target = Math.min(real, clock + 6 * HOUR);  // catching up: a few hours per tick
-                    advanceTo((long) target);
-                }
-            } catch (RuntimeException e) {
-                System.out.println("[shopee sim] loop error: " + Py.msg(e));
-            }
-        }
+    /** Moves the current user's world on to real time; called every two seconds. After downtime it catches up, at most a week. */
+    public static synchronized void tick() {
+        World w = w();
+        if (w.conn == null && !Space.now().demo) return;  // an account only has a world once it opened the demo Shopee
+        double real = System.currentTimeMillis() / 1000.0, elapsed = w.ticked == 0 ? 0 : Math.min(real - w.ticked, 60);
+        loadClock();
+        if (w.ticked == 0 && w.speed == 1) w.clock = Math.max(w.clock, (long) real - 7 * DAY);
+        w.ticked = real;
+        if (w.paused) return;
+        double target = w.clock + elapsed * w.speed;
+        if (w.speed == 1 && w.clock < real - 60) target = Math.min(real, w.clock + 6 * HOUR);  // catching up: a few hours per tick
+        advanceTo((long) target);
     }
 
     static synchronized D state() {
         loadClock();
         D dis = disruption();
-        dis.values().removeIf(v -> Py.lng(v) <= clock);
+        dis.values().removeIf(v -> Py.lng(v) <= w().clock);
         long real = System.currentTimeMillis() / 1000;
-        return D.of("now", clock, "now_text", stamp(clock, "EEE dd MMM yyyy, HH:mm"), "speed", speed, "paused", paused, "real_now", real, "behind_seconds", real - clock, "modifiers", activeModifiers(), "disruption", dis,
+        return D.of("now", w().clock, "now_text", stamp(w().clock, "EEE dd MMM yyyy, HH:mm"), "speed", w().speed, "paused", w().paused, "real_now", real, "behind_seconds", real - w().clock, "modifiers", activeModifiers(), "disruption", dis,
                 "scenarios", SCENARIOS, "planted", PLANTED);
     }
 
     static synchronized D control(D in) {
         loadClock();
-        if (in.get("speed") != null) speed = Math.max(0, Math.min(3600, in.f("speed")));
-        if (in.get("paused") != null) paused = in.b("paused");
+        if (in.get("speed") != null) w().speed = Math.max(0, Math.min(3600, in.f("speed")));
+        if (in.get("paused") != null) w().paused = in.b("paused");
         saveClock();
         if (in.b("advance_hours")) {
             double h = Math.max(0, Math.min(72, in.f("advance_hours")));

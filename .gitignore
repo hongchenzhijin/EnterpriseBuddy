@@ -1,6 +1,8 @@
 target/
 .env
 .firebase/
+# signed-in accounts on this computer
+.accounts/
 *.log
 # created while the app runs
 data/workspace/

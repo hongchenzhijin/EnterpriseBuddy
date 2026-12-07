@@ -2,15 +2,12 @@ package com.enterprisebuddy;
 
 import com.enterprisebuddy.agent.Ilmu;
 import com.enterprisebuddy.server.Server;
-import com.enterprisebuddy.server.StateSync;
 import com.enterprisebuddy.shopee.Sim;
 import com.enterprisebuddy.toolkit.Toolkit;
 import com.enterprisebuddy.util.Env;
 
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 
 /**
@@ -30,15 +27,12 @@ public final class Main {
             System.exit(out.exit());
         }
         boolean cloud = !Env.get("K_SERVICE").isEmpty();  // set by Cloud Run
-        String keep = Env.get("DATA_DIR");
-        if (cloud || !keep.isEmpty()) new StateSync(Files.createTempDirectory("enterprise-buddy"), keep.isEmpty() ? null : Path.of(keep)).start();
         String host = Env.get("ENTERPRISE_BUDDY_HOST", cloud ? "0.0.0.0" : "127.0.0.1");
         int port = Env.num("PORT", 8090);
-        Server.boot();
+        Server.boot(cloud, Env.get("DATA_DIR"));
         Server.start(host, port);
-        boolean login = !Env.get("ENTERPRISE_BUDDY_PASSWORD").isEmpty();
-        if (!login && !host.equals("127.0.0.1")) System.out.println("WARNING: public without ENTERPRISE_BUDDY_PASSWORD: anyone with the address can use the agent and spend your ILMU balance.");
-        System.out.println("Enterprise Buddy on http://" + host + ":" + port + " (AI: " + (Ilmu.ready() ? Ilmu.MODEL : "OFF, set ILMU_API_KEY") + "; password " + (login ? "on" : "off") + ")");
+        boolean google = !Env.get("FIREBASE_PROJECT").isEmpty() && !Env.get("FIREBASE_API_KEY").isEmpty();
+        System.out.println("Enterprise Buddy on http://" + host + ":" + port + " (AI: " + (Ilmu.ready() ? Ilmu.MODEL : "OFF, set ILMU_API_KEY") + "; Google sign-in " + (google ? "on" : "off, set FIREBASE_PROJECT and FIREBASE_API_KEY") + ")");
         Thread.currentThread().join();
     }
 }

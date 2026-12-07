@@ -22,6 +22,7 @@ import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Json;
 import com.enterprisebuddy.util.Py;
+import com.enterprisebuddy.util.Space;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -72,7 +73,7 @@ final class Routes {
 
     // ------------------------------------------------------------ GET
     static Object get(String path, D q) throws IOException {
-        String bid = q.s("business_id", Workspace.SAMPLE);
+        String bid = q.s("business_id", Workspace.main());
         boolean all = bid.equals(Workspace.ALL);
         switch (path) {
             case "/api/status": {
@@ -226,7 +227,7 @@ final class Routes {
     // ------------------------------------------------------------ POST
     static Object post(String path, Object sent) throws IOException {
         D body = sent instanceof D d ? d : new D();
-        String bid = body.s("business_id", Workspace.SAMPLE);
+        String bid = body.s("business_id", Workspace.main());
         switch (path) {
             case "/api/ask": {
                 String text = cut(body.s("text").trim(), 4000);
@@ -348,14 +349,14 @@ final class Routes {
             }
             case "/api/scrape": {
                 Toolkit.Out out;
-                synchronized (Runs.EXEC_LOCK) {
+                synchronized (Runs.EXEC_LOCK.get()) {
                     out = Toolkit.run(List.of("scrape"));
                 }
                 Runs.audit("action", "scrape_suppliers", "exit", out.exit());
                 return D.of("exit", out.exit(), "output", Py.tail(out.text(), 3000));
             }
             case "/api/supplier-choice": return supplierChoice(bid, body);
-            case "/api/reset": return Runs.live().isEmpty() ? D.of("restored", reset()) : error(409, "busy");
+            case "/api/reset": return !Space.now().demo ? error(403, "Only the demo can be reset.") : Runs.live().isEmpty() ? D.of("restored", reset()) : error(409, "busy");
             default: return postById(path, bid, body);
         }
     }
@@ -518,7 +519,7 @@ final class Routes {
     private static List<String> reset() {
         List<String> out = new ArrayList<>(), clear = List.of("data/output/supplier_order_choices.json", "data/workspace/automations.json", "data/workspace/inbox.json", "data/workspace/ingredient_stock.json");
         Path base = Disk.path("baseline");
-        synchronized (Runs.EXEC_LOCK) {
+        synchronized (Runs.EXEC_LOCK.get()) {
             synchronized (Store.LOCK) {
                 try (var files = java.nio.file.Files.walk(base)) {
                     for (Path p : files.filter(java.nio.file.Files::isRegularFile).sorted().toList()) {

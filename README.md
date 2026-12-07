@@ -24,6 +24,7 @@ A student selling snacks on campus does every job alone: answering WhatsApp, cou
 
 - **The owner stays in control.** By default, plans wait for approval. Small changes the owner asks for in chat, such as recording a sale, happen at once and come with an Undo button. The owner can also choose to be asked every time, or to let plans run automatically.
 - **Code does the maths.** Java calculates sales, stock, supplier scores and order totals. The AI explains them.
+- **Auto-reply cannot give money away.** Customer messages recognised as asking about refunds, complaints, discounts, allergies or halal food go to the owner, not the AI. Every other auto-reply is checked in code before it is sent: prices and totals must match the menu, and offers are held for the owner.
 - **Missing facts are asked for, not guessed.** For example, an order is held until the owner says who it is for.
 
 The demo business is Campus Crumb, a campus snack seller. Its customers, sales and payments are synthetic, and paying, posting and ordering are simulated. Supplier pages and map places come from real public sources.
@@ -37,11 +38,21 @@ The demo business is Campus Crumb, a campus snack seller. Its customers, sales a
 | Frontend | Plain HTML, CSS and JavaScript in `web/` |
 | Hosting | Firebase Hosting in front of Cloud Run |
 
+## Signing in
+
+| | Google account | Guest |
+|---|---|---|
+| Starts with | An empty workspace; the first step is adding a business | A fresh copy of the Campus Crumb demo |
+| Data | Private to the account and kept | Private to that visit; deleted at sign-out or after an hour without use |
+| Tutorial | Once, after the first sign-in | Once at every sign-in |
+
+Google sign-in uses Firebase Authentication. The server checks Google's signature on the sign-in and then uses its own signed cookie. On your own computer, accounts are kept in `.accounts/`.
+
 ## Run it locally
 
 You need JDK 21 and Maven.
 
-1. Copy `.env.example` to `.env` and set `ILMU_API_KEY` (from https://console.ilmu.ai/dashboard/keys) and, optionally, `MUSE_API_KEY` for generated post photos (from https://dev.meta.ai).
+1. Copy `.env.example` to `.env` and set `ILMU_API_KEY` (from https://console.ilmu.ai/dashboard/keys) and, optionally, `MUSE_API_KEY` for generated post photos (from https://dev.meta.ai). For Google sign-in also set `FIREBASE_PROJECT` and `FIREBASE_API_KEY`.
 2. Double-click `run.bat`, or run:
 
 ```
@@ -49,7 +60,7 @@ mvn package
 java -jar target/enterprise-buddy.jar
 ```
 
-3. Open http://127.0.0.1:8090.
+3. Open http://localhost:8090.
 
 Without a key everything works except the AI features. `java -jar target/enterprise-buddy.jar cli po list` runs one toolkit command.
 
@@ -98,7 +109,7 @@ flowchart TB
 
 ```
 Browser ── Firebase Hosting ── Cloud Run (Java)
-                                 ├─ server/   pages, /api routes, live updates, saving to Cloud Storage
+                                 ├─ server/   sign-in, pages, /api routes, live updates, saving to Cloud Storage
                                  ├─ agent/    ILMU and Muse clients, agent loop, plans and approvals, small AI jobs
                                  ├─ toolkit/  every calculation: sales, stock, supplier scores, purchase orders
                                  ├─ console/  the owner's app data: orders, customers, money, posts, roadmap
@@ -114,4 +125,4 @@ Browser ── Firebase Hosting ── Cloud Run (Java)
 
 ## Tests
 
-`mvn test` checks the calculations against independently recorded results, the agent loop against a local stand-in for the ILMU API, the safety rules, and that data survives a restart.
+`mvn test` checks the calculations against independently recorded results, the agent loop against a local stand-in for the ILMU API, the safety rules, sign-in, that accounts stay separate, and that data survives a restart.

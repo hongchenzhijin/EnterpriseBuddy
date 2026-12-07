@@ -5,6 +5,7 @@ import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Json;
 import com.enterprisebuddy.util.Py;
+import com.enterprisebuddy.util.Space;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,7 +30,7 @@ public final class ShopAgent {
     private static final String SOURCE = "enterprise_buddy_agent";
     private static final Map<String, List<String>> EDITABLE = Map.of("send_chat_message", List.of("text"), "reply_comment", List.of("comment"), "update_item", List.of("item_name", "description"),
             "offer_partial_refund", List.of("amount"), "update_price", List.of("price"), "update_stock", List.of("add"), "dispute_return", List.of("reason"));
-    private static final Map<String, D> CACHE = new ConcurrentHashMap<>();
+    private static final Space.Own<Map<String, D>> CACHE = new Space.Own<>(ConcurrentHashMap::new);
 
     private static double time() {
         return System.currentTimeMillis() / 1000.0;
@@ -288,7 +289,7 @@ public final class ShopAgent {
     private static D run(String module, ShopData data) {
         Modules.Result r = Modules.run(module, data, settings());
         sync(module, r.proposals());
-        CACHE.put(module, r.report());
+        CACHE.get().put(module, r.report());
         return r.report();
     }
 
@@ -313,7 +314,7 @@ public final class ShopAgent {
         }
         Collections.reverse(log);
         return D.of("shop", Sim.shopInfo(), "performance", Sim.performance(), "sim", Sim.state(), "modules", Modules.LIST.stream().map(m -> m.with("pending", pend.stream().filter(p -> p.s("module").equals(m.s("id"))).count(),
-                "headline", CACHE.getOrDefault(m.s("id"), new D()).s("headline"))).toList(), "pending", pend.size(), "sensitive", pend.stream().filter(p -> p.b("sensitive")).count(), "log", log);
+                "headline", CACHE.get().getOrDefault(m.s("id"), new D()).s("headline"))).toList(), "pending", pend.size(), "sensitive", pend.stream().filter(p -> p.b("sensitive")).count(), "log", log);
     }
 
     /** Plain-text report for the chat agent. module may be null for all. */

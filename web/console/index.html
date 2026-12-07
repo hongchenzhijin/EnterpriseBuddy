@@ -7,14 +7,13 @@
 <script>
 // Colour mode before first paint, so dark mode never flashes white. Light unless the user chose dark in Settings.
 try { if (localStorage.getItem("enterprise_buddy.theme") === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {}
-// No session yet → the login page first. Signing in and "Continue as guest" both lead here to the same shared data.
-try { if (!localStorage.getItem("enterprise_buddy.session")) location.replace("/login"); } catch (e) {}
+// Who is signed in; the server fills this in (it sends everybody else to the login page).
+const ME = "__ME__";
 </script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-/* Theme colours. Light = "Tiffin", dark = "Pasar Malam" (docs/theme-picker.html). Use these names, not hex codes, so both modes work.
-   login.html keeps a short copy of the same values. */
+/* Theme colours. Light = "Tiffin", dark = "Pasar Malam" (docs/theme-picker.html). Use these names, not hex codes, so both modes work. */
 :root{color-scheme:light;accent-color:var(--act);--r:8px;--ink:#152127;--ink2:#44525a;--muted:#576369;--faint:#65727a;--bg:#f4f5f6;--panel:#ffffff;--inset:#f8f9fa;--inset2:#eff1f3;--inset3:#e5e9eb;--line:#d8dcdf;--line2:#e9ecee;--field:#b4bcc1;--side:#c3cacf;--sideInk:#14242c;--sideMuted:#3c4a52;--sideLine:#9aa5ac;--sideField:#d5dade;--sideHover:#b3bcc2;--sideOn:#0d4a60;--sideOnInk:#ffffff;--act:#0d4a60;--actInk:#ffffff;--soft:#dfe7eb;--softHover:#d0dce2;--softInk:#0d4a60;--ok:#166534;--okbg:#f0fdf4;--okln:#2e8b57;--warn:#92400e;--warnbg:#fffbeb;--warnsoft:#fffaf0;--warnln:#e8c56a;--bad:#b91c1c;--badbg:#fef2f2;--badsoft:#fff7f7;--badln:#e9a3a3;--blue:#1d4ed8;--bluebg:#eff6ff;--blueln:#9cc3e6;--shopee:#c2410c;--shopeebg:#fff1ec}
 :root[data-theme=dark]{color-scheme:dark;--ink:#e8f0f1;--ink2:#c3d2d6;--muted:#a3b8bd;--faint:#9ab0b6;--bg:#10242c;--panel:#18313a;--inset:#142b34;--inset2:#213e48;--inset3:#2a4852;--line:#2c4750;--line2:#264049;--field:#54737d;--side:#0a181e;--sideInk:#dce8ea;--sideMuted:#93abb1;--sideLine:#2b444d;--sideField:#132830;--sideHover:#1b333c;--sideOn:#ffbd8a;--sideOnInk:#2b1606;--act:#ffbd8a;--actInk:#2b1606;--soft:#26434d;--softHover:#30515c;--softInk:#e8f0f1;--ok:#93e0ae;--okbg:#17432f;--okln:#4a9e6c;--warn:#f6d27a;--warnbg:#473a14;--warnsoft:#2f3222;--warnln:#8a6f2a;--bad:#ffb0a8;--badbg:#54231f;--badsoft:#352b2f;--badln:#93504b;--blue:#93c8ff;--bluebg:#1b3f5e;--blueln:#42759c;--shopee:#ffb394;--shopeebg:#4d2c20}
 *{box-sizing:border-box}
@@ -130,6 +129,7 @@ a{color:var(--blue)}
 .dyitem input{margin-top:5px;width:19px;height:19px;flex:none}.dyitem.done{opacity:.6}.dyitem.done b{text-decoration:line-through}
 .dyitem.high{border-color:var(--warnln)}
 .dyitem .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.needbox{border:1px solid var(--warn);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--panel)}.needbox .small{margin-top:4px}
 .autost{text-align:center;padding:6px;color:var(--muted)}
 .sim{font-size:11.5px;font-weight:600;background:#f5d76e;color:#3a2c06;padding:4px 10px;border-radius:999px}
 .view{display:none;flex:1;min-height:0}
@@ -342,6 +342,7 @@ div.todo input{margin-top:4px;width:18px;height:18px}div.todo.done{opacity:.6}di
 
 .ctx{position:fixed;z-index:100;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 30px #0002;padding:6px;display:flex;flex-direction:column;min-width:240px}
 .ctx button{background:transparent;color:var(--ink);text-align:left;font-weight:600;font-size:13px;padding:9px 12px}.ctx button:hover{background:var(--soft)}
+.autob.need{background:var(--warnbg) !important;color:var(--warn) !important}
 .autob{font-size:11.5px;font-weight:600;background:var(--okbg);color:var(--ok);border-radius:999px;padding:1px 7px;margin-left:6px}
 .odraft{background:var(--warnsoft);border-top:1px solid var(--warnln);padding:8px 16px;font-size:13px}
 .task.order{border-color:var(--warnln);background:var(--warnsoft)}
@@ -990,11 +991,14 @@ div.todo.done{opacity:1}div.todo.done b{text-decoration:line-through;color:var(-
 const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const ext = (text, url) => { const a = el("a", null, text); a.href = url; a.target = "_blank"; a.rel = "noopener"; return a; };
-const store = { get(k, d) { try { const v = localStorage.getItem("enterprise_buddy." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-                set(k, v) { try { localStorage.setItem("enterprise_buddy." + k, JSON.stringify(v)); } catch {} } };
+// what this browser remembers, separately for each account; only the colour mode is shared
+const skey = k => "enterprise_buddy." + (k === "theme" ? "" : (ME.guest ? "guest" : ME.email) + ".") + k;
+const store = { get(k, d) { try { const v = localStorage.getItem(skey(k)); return v == null ? d : JSON.parse(v); } catch { return d; } },
+                set(k, v) { try { localStorage.setItem(skey(k), JSON.stringify(v)); } catch {} } };
 async function api(path, body) {
   const r = await fetch(path, body !== undefined ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
   const j = await r.json().catch(() => ({}));
+  if (r.status === 401) location.replace("/login");   // signed out, or the guest demo has ended
   if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
   return j;
 }
@@ -1353,27 +1357,38 @@ async function renderOverview() {
     const open = el("button", null, "Open"); open.onclick = () => { S.scope = "single"; S.bid = b.id; store.set("scope", "single"); store.set("bid", b.id); S.cid = null; S.tab = "chat"; renderSide(); showTab("chat"); };
     row.append(open);
     if (!b.uses_sample_data) { const del = el("button", "sm bad", "Delete"); del.onclick = async () => { if (!confirm("Delete " + b.name + " and its chats?")) return;
-      await api("/api/businesses/" + b.id + "/delete", {}); if (S.bid === b.id) { S.bid = "campus-crumb"; store.set("bid", S.bid); } renderOverview(); renderSide(); }; row.append(del); }
+      await api("/api/businesses/" + b.id + "/delete", {}); await loadBusinesses(); if (!BUSINESSES.length) return location.reload(); if (S.bid === b.id) { S.bid = BUSINESSES[0].id; store.set("bid", S.bid); } renderOverview(); renderSide(); }; row.append(del); }
     c.append(row); g.append(c);
   });
   const add = el("div", "bcard add", "＋ Add a business"); add.onclick = addBusinessDialog; g.append(add);
 }
 function kpi(label, value) { const d = el("div", "kpi"); d.append(el("b", null, String(value)), label); return d; }
-function addBusinessDialog() {
+function addBusinessDialog(first) {   // first: a new account has to add one before anything else works; resolves once it is there
+  first = first === true; let added; const ready = new Promise(r => { added = r; });
   const f = el("div", "form");
   const fld = (label, inp) => { const l = el("label", null, label); l.append(inp); f.append(l); return inp; };
   const name = fld("Business name", el("input")); name.placeholder = "e.g. Mak's Kuih Corner";
   const emoji = fld("Emoji", el("input")); emoji.value = "";
   const type = fld("What do you sell?", el("input")); type.placeholder = "e.g. Traditional kuih and kopi for students";
-  const area = fld("Where? (area for the map)", el("input")); area.value = "Universiti Malaya, Kuala Lumpur";
+  const area = fld("Where? (area for the map)", el("input")); area.placeholder = "e.g. Universiti Malaya, Kuala Lumpur"; if (ME.guest) area.value = "Universiti Malaya, Kuala Lumpur";
   const desc = fld("Anything else (optional)", el("textarea"));
   const go = el("button", null, "Create business");
   go.onclick = async () => {
+    go.disabled = true;
     try { const b = await api("/api/businesses", { name: name.value, emoji: emoji.value, type: type.value, area: area.value, description: desc.value });
-      $("#dlg").close(); await loadBusinesses(); S.scope = "single"; S.bid = b.id; store.set("scope", "single"); store.set("bid", b.id); S.cid = null; renderSide(); showTab("chat"); }
-    catch (e) { alert(e.message); }
+      await loadBusinesses(); $("#dlgx").hidden = false; $("#dlg").oncancel = null; $("#dlg").close(); S.scope = "single"; S.bid = b.id; store.set("scope", "single"); store.set("bid", b.id); S.cid = null;
+      if (!first) { renderSide(); showTab("chat"); } added(); }
+    catch (e) { alert(e.message); go.disabled = false; }
   };
-  f.append(go); dialog("Add a business", f);
+  f.append(go);
+  if (first) {
+    const out = el("button", "ghost", "Sign out"); out.onclick = signOut; f.append(out);
+    f.prepend(el("p", "small", "Welcome, " + ME.name + "! Tell Enterprise Buddy about your business to get started. You can add more later."));
+    $("#dlgx").hidden = true; $("#dlg").oncancel = e => e.preventDefault();
+    $("#dlg").addEventListener("close", () => { if (!BUSINESSES.length) $("#dlg").showModal(); });   // a second Escape closes it anyway
+  }
+  dialog(first ? "Set up your business" : "Add a business", f); name.focus();
+  return ready;
 }
 function dialog(title, body) { $("#dlgt").textContent = title; $("#dlgb").replaceChildren(body); $("#dlg").showModal(); }
 $("#dlgx").onclick = () => $("#dlg").close();
@@ -1421,8 +1436,8 @@ async function deleteBusiness(b) {
     if (!confirm("Last check: delete " + b.name + " and all its chats for good?")) return;
     try { await api("/api/businesses/" + encodeURIComponent(b.id) + "/delete", {}); }
     catch (e) { msg.textContent = e.message; return; }
-    $("#dlg").close(); await loadBusinesses();
-    S.scope = "single"; S.bid = (BUSINESSES[0] || {}).id; S.cid = null; store.set("scope", "single"); store.set("bid", S.bid);
+    $("#dlg").close(); await loadBusinesses(); if (!BUSINESSES.length) return location.reload();
+    S.scope = "single"; S.bid = BUSINESSES[0].id; S.cid = null; store.set("scope", "single"); store.set("bid", S.bid);
     renderSide(); showTab("chat");
   };
   f.append(go, msg); dialog("Delete business", f); inp.focus();
@@ -1496,6 +1511,7 @@ async function renderSettings() {
       if (b.uses_sample_data) row(gd, "Not available", "The sample business (" + b.name + ") is needed for the demo and cannot be deleted.", el("span", "small", "Protected"));
       else { const del = el("button", "sm bad", "Delete " + b.name + "…"); del.onclick = () => deleteBusiness(b); row(gd, "Delete business", "You'll be asked to type the name to confirm.", del); }
     }
+    if (!ME.guest) return;
     const g = group("Demo data", "Everything is synthetic and every payment is simulated.");
     const rs = el("button", "sm bad", "Reset demo data"); rs.onclick = () => $("#reset").click();
     row(g, "Reset", "Purchase orders, customer orders and buying choices go back to the start. Chats are kept.", rs);
@@ -3234,7 +3250,8 @@ async function drawRequests(quiet) {
     const m = el("div"); m.style.minWidth = "0"; m.style.flex = "1";
     m.append(el("b", null, t.contact.name), el("div", "small rqlast", t.last ? (t.last.from === "me" ? "You: " : "") + t.last.text : ""));
     d.append(m); if (t.unread) d.append(el("span", "badge2", String(t.unread)));
-    if (t.auto_reply) d.querySelector("b").append(el("span", "autob", t.auto_state ? (t.auto_state.state === "replying" ? "replying…" : "auto-reply retrying") : "auto"));
+    if (t.owner_needed) d.querySelector("b").append(el("span", "autob need", "needs you"));
+    else if (t.auto_reply) d.querySelector("b").append(el("span", "autob", t.auto_state ? (t.auto_state.state === "replying" ? "replying…" : "auto-reply retrying") : "auto"));
     d.onclick = () => { REQ.tid = t.id; drawRequests(); };
     d.oncontextmenu = e => { e.preventDefault(); ctxMenu(e.clientX, e.clientY, t.channel === "linkedin" ? [] : [[t.auto_reply ? "Turn off auto-reply" : "Turn on auto-reply (take orders)", () => toggleAuto(t.id, !t.auto_reply)]],
       [["Open chat", () => { REQ.tid = t.id; drawRequests(); }]]); };
@@ -3246,7 +3263,7 @@ async function drawRequests(quiet) {
 async function drawThread(quiet) {
   const th = await api("/api/inbox/" + REQ.tid).catch(() => null); if (!th) return;
   const pane = $("#rqpane");
-  const as = th.auto_state ? th.auto_state.state + th.auto_state.at : "";
+  const need = th.owner_needed, as = (th.auto_state ? th.auto_state.state + th.auto_state.at : "") + (need ? need.at : "");
   if (quiet && pane.dataset.tid === th.id && +pane.dataset.n === th.messages.length && pane.dataset.as === as) return;
   const keep = pane.querySelector("textarea")?.value || "";
   pane.dataset.tid = th.id; pane.dataset.n = th.messages.length; pane.dataset.as = as; pane.replaceChildren();
@@ -3258,7 +3275,11 @@ async function drawThread(quiet) {
   pane.append(h);
   const msgs = el("div", "rqmsgs");
   th.messages.forEach(m => { const b = el("div", "bub " + (m.from === "me" ? "me" : "them")); b.append(el("div", null, m.text), el("div", "small", (m.at || "").slice(11, 16))); msgs.append(b); });
-  if (th.auto_reply && th.auto_state) msgs.append(el("div", "small autost", th.auto_state.state === "replying" ? "Enterprise Buddy is writing a reply…" : "Auto-reply could not answer: " + th.auto_state.detail));
+  if (need) {
+    const n = el("div", "needbox"); n.append(el("b", null, "This customer needs you: " + need.topic), el("div", "small", "Auto-reply is paused in this chat until you reply."));
+    if (need.held) n.append(el("div", "small", "Draft not sent, because " + need.why + ": “" + need.held + "”"));
+    msgs.append(n);
+  } else if (th.auto_reply && th.auto_state) msgs.append(el("div", "small autost", th.auto_state.state === "replying" ? "Enterprise Buddy is writing a reply…" : "Auto-reply could not answer: " + th.auto_state.detail));
   else if (th.auto_reply && th.messages.length && th.messages[th.messages.length - 1].from === "them") msgs.append(el("div", "small autost", "Your turn — Enterprise Buddy will reply in a few seconds…"));
   pane.append(msgs);
   if (th.order_draft && (th.order_draft.items || []).length) {
@@ -4002,7 +4023,7 @@ async function renderActivity() {
 $("#acfilter").onchange = renderActivity; $("#accmd").onchange = renderActivity; $("#acrefresh").onclick = renderActivity;
 
 // ================================================================ pet: a small animal that says what you can do now; tap it for a new chat
-// The choice, the reminders and "tutorial seen" are kept in this browser, separately for each signed-in email.
+// The choice and the reminders are kept in this browser, separately for each account; "tutorial seen" is kept on the server.
 // Each pet is one picture, demo/pets/<pet>.webp: a row of square layers rendered by docs/pet-painter.html. [n] below puts layer n into a part that moves.
 // hit: the area that takes taps. All numbers are points in the 120 x 120 drawing.
 const PETS = {
@@ -4018,10 +4039,9 @@ const PET_TOPICS = { alerts: ["Urgent alerts", "Problems found in your stock, mo
   orders: ["Customer orders", "Orders you have not completed yet."], requests: ["Unread messages", "From WhatsApp, Instagram, LinkedIn and your shop."],
   automations: ["Supplier orders", "Reorders waiting for your approval."], shopee: ["Shopee", "Shopee fixes waiting for your decision."],
   daily: ["Today's list", "Tasks still open today."], ideas: ["Ideas to try", "Things you can ask Enterprise Buddy right now."] };
-const petUser = (() => { const s = store.get("session", null) || {}; return s.guest || !s.email ? "guest" : s.email.toLowerCase(); })();
-const PET = Object.assign({ on: true, kind: "parrot", every: 5, off: [], own: [], spot: null }, store.get("pet." + petUser, {}));
+const PET = Object.assign({ on: true, kind: "parrot", every: 5, off: [], own: [], spot: null }, store.get("pet", {}));
 if (!PETS[PET.kind]) PET.kind = "parrot";
-function savePet(patch) { Object.assign(PET, patch); store.set("pet." + petUser, PET); drawPet(); }
+function savePet(patch) { Object.assign(PET, patch); store.set("pet", PET); drawPet(); }
 
 function petArt(kind) {
   const { svg, layers, hit } = PETS[kind], w = el("span"), cell = n => `<svg width="120" height="120" viewBox="${n * 120} 0 120 120"><image href="/files/demo/pets/${kind}.webp" width="${layers * 120}" height="120"/></svg>`;
@@ -4170,7 +4190,7 @@ function renderPet() {
   const g4 = group("Tutorial", "Let your pet show you around again."), tb = el("button", "sm soft", "Start the tutorial"); tb.onclick = startTour; g4.append(tb);
 }
 
-// ---------------- tutorial: pick a pet, then it shows you around. Opens once for each new user.
+// ---------------- tutorial: pick a pet, then it shows you around. Opens once for a new account, and once each time a guest signs in.
 const TOUR_STEPS = [
   { tab: "chat", at: "#cbox", title: "Start by asking", text: "Type a question or a job here, like “How were sales this week?” or “Record 3 cookies sold”. Small jobs are done right away. Bigger ones become a plan first." },
   { tab: "chat", at: "#modechip", title: "You decide", text: "Choose here how much I do on my own: wait for your approval, ask you along the way, or do it all." },
@@ -4191,7 +4211,7 @@ function startTour() {
 }
 function endTour(chat) {
   clearInterval(TOUR.timer); TOUR.root.remove(); store.set("toolsOpen", TOUR.toolsOpen); TOUR = null;
-  tourLock(false); store.set("tourDone." + petUser, true); renderNav(); $("#nav").scrollTop = 0; drawPet(); petTimer(20000);
+  tourLock(false); renderNav(); $("#nav").scrollTop = 0; drawPet(); petTimer(20000);
   if (chat) newChat(); else if (S.tab === "pet") renderPet();
   if (PET.on) petAct(petBtn.firstChild);
 }
@@ -4238,20 +4258,18 @@ addEventListener("keydown", e => {
 $("#reset").onclick = async () => { if (!confirm("Reset demo data? Purchase orders, orders and buying choices go back to the start. Your chats are kept.")) return;
   try { const r = await api("/api/reset", {}); alert("Restored " + r.restored.length + " file(s)."); } catch (e) { alert(e.message); } };
 // signed-in name (or Guest) in the sidebar, and sign out back to the login page
-(() => {
-  const ses = store.get("session", null) || { name: "Guest", guest: true };
-  $("#username").textContent = ses.guest ? "Guest" : ses.name; $("#username").title = ses.guest ? "Browsing as a guest" : (ses.email || ses.name);
-  $("#userav").textContent = (ses.guest ? "G" : (ses.name || "?").trim().charAt(0)).toUpperCase();
-  $("#signout").onclick = () => { try { localStorage.removeItem("enterprise_buddy.session"); } catch {} location.replace("/login"); };
-})();
+async function signOut() { try { await fetch("/api/logout", { method: "POST" }); } catch {} location.replace("/login"); }
+$("#username").textContent = ME.name; $("#username").title = ME.guest ? "Trying the demo as a guest. It is deleted when you sign out." : ME.email;
+$("#userav").textContent = ME.name.trim().charAt(0).toUpperCase(); $("#signout").onclick = signOut;
 (async () => {
   try { const s = await api("/api/status"); $("#cli").classList.toggle("on", s.cli); $("#cli").title = s.cli ? "ILMU AI connected (" + s.model + ")" : "ILMU API key not set"; } catch {}
   await loadBusinesses();
+  if (!BUSINESSES.length) await addBusinessDialog(true);
   if (!BUSINESSES.some(b => b.id === S.bid)) S.bid = BUSINESSES[0].id;
   S.tab = "chat";
   renderSide(); showTab(S.tab);
   drawPet(); petTimer(5000);
-  if (!store.get("tourDone." + petUser, false)) startTour();
+  if (!ME.tour_done) { startTour(); api("/api/tour", {}).catch(() => {}); }
 })();
 </script>
 </body>

@@ -3,6 +3,7 @@ package com.enterprisebuddy.console;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Py;
+import com.enterprisebuddy.util.Space;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -30,6 +31,7 @@ public final class Inbox {
     }
 
     private static D fresh() {
+        if (!Space.now().demo) return D.of("threads", new ArrayList<>(), "jobs", new ArrayList<>(), "candidates", new ArrayList<>(), "matches", new ArrayList<>(), "log", new ArrayList<>(), "wa_sample_clients_v1", true);
         D d = D.of("threads", new ArrayList<>(), "jobs", new ArrayList<>(), "candidates", Py.list(
                 candidate("nurul-izzah-demo", "Nurul Izzah", "Food Science student, UM · part-time barista", "customer service,food handling,cashier,barista", "Wed,Fri,Sat", "Universiti Malaya, Kuala Lumpur", 13, "food handler,typhoid"),
                 candidate("jason-tan-demo", "Jason Tan", "Accounting student · weekend market helper", "cashier,inventory,social media", "Sat,Sun", "Petaling Jaya, Selangor", 12, ""),
@@ -152,7 +154,20 @@ public final class Inbox {
         return edit(d -> {
             D th = byId(d, "threads", tid);
             th.ll("messages").add(message("me", text, by));
+            if (!by.equals("auto")) th.remove("owner_needed");
             return th.set("updated_at", Py.iso());
+        });
+    }
+
+    /** Auto-reply steps back: sends the fixed message and marks the chat for the owner, unless the chat moved on since lastId. */
+    public static boolean handOver(String tid, String lastId, String text, D need) {
+        return edit(d -> {
+            D th = byId(d, "threads", tid);
+            List<D> m = th.ds("messages");
+            if (!th.b("auto_reply") || m.isEmpty() || !m.get(m.size() - 1).s("id").equals(lastId)) return false;
+            th.ll("messages").add(message("me", text, "auto"));
+            th.set("owner_needed", need, "updated_at", Py.iso());
+            return true;
         });
     }
 
@@ -167,7 +182,7 @@ public final class Inbox {
             D r = new D();
             for (String k : List.of("id", "business_id", "channel", "contact", "unread", "updated_at")) r.put(k, t.get(k));
             List<Object> m = t.l("messages");
-            out.add(r.set("last", m.isEmpty() ? null : m.get(m.size() - 1), "auto_reply", t.b("auto_reply")));
+            out.add(r.set("last", m.isEmpty() ? null : m.get(m.size() - 1), "auto_reply", t.b("auto_reply"), "owner_needed", t.get("owner_needed")));
         }
         return D.of("threads", out, "unread", rows.stream().mapToInt(t -> t.i("unread")).sum(), "by_channel", by);
     }
@@ -189,7 +204,11 @@ public final class Inbox {
     }
 
     public static D setAuto(String tid, boolean on) {
-        return edit(d -> byId(d, "threads", tid).set("auto_reply", on));
+        return edit(d -> {
+            D th = byId(d, "threads", tid);
+            th.remove("owner_needed");  // the owner has seen the chat and decided who answers
+            return th.set("auto_reply", on);
+        });
     }
 
     public static void setDraft(String tid, Object draft) {

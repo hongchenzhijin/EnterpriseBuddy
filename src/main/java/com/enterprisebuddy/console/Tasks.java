@@ -2,6 +2,7 @@ package com.enterprisebuddy.console;
 
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Py;
+import com.enterprisebuddy.util.Space;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -109,7 +110,7 @@ public final class Tasks {
         for (D t : rows) {
             String id = t.s("id");
             set(bid, id, "status", "queued", "result", "");
-            POOL.submit(() -> {
+            POOL.execute(Space.carry(() -> {
                 set(bid, id, "status", "running");
                 Result r;
                 try {
@@ -118,7 +119,7 @@ public final class Tasks {
                     r = new Result(false, "Failed: " + Py.msg(e));
                 }
                 set(bid, id, "status", r.ok ? "done" : "error", "result", r.text, "last_run", Py.iso());
-            });
+            }));
         }
         return rows.size();
     }
@@ -161,7 +162,7 @@ public final class Tasks {
             if (cur.s("status").equals("running")) return false;
             setDaily(bid, "status", "running", "error", "");
         }
-        POOL.submit(() -> {
+        POOL.execute(Space.carry(() -> {
             try {
                 List<D> rows = new ArrayList<>();
                 for (D t : runner.apply(cur)) {
@@ -174,7 +175,7 @@ public final class Tasks {
             } catch (RuntimeException e) {
                 setDaily(bid, "status", "error", "error", cut(Py.msg(e), 300), "failed_on", Py.today());
             }
-        });
+        }));
         return true;
     }
 

@@ -4,6 +4,7 @@ import com.enterprisebuddy.shopee.Sim;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Json;
 import com.enterprisebuddy.util.Py;
+import com.enterprisebuddy.util.Space;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -18,28 +19,44 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /**
- * Keeps data/ across restarts on Cloud Run, whose own disk is temporary. The app works on a fast local copy; every file that
+ * Keeps one account's data/ across restarts on Cloud Run, whose own disk is temporary. The app works on a fast local copy; every file that
  * differs from the shipped one is copied to a mounted Cloud Storage folder (DATA_DIR) a few seconds after it changes, and
  * copied back at the next start. The Shopee database changes all the time, so it is saved as a snapshot now and then.
  */
 public final class StateSync {
     private static final String DB = "data/shopee/shopee.db";
+    /** Made while the app runs, so never part of the demo a guest starts with (the same list as in .gitignore). */
+    private static final String RUNTIME = "data/(workspace|shopee/(shopee\\.(db|tmp).*|agent\\.json)|output/(console_runs|console_audit\\.jsonl|plans|media|scraped))(/.*)?";
+    /** All an account starts with: the how-to guides and what the demo Shopee page needs. */
+    private static final String BASICS = "data(/(guides(/.*)?|shopee(/(shopee_seed\\.db\\.gz|sim_text\\.json|seller-costs\\.csv))?))?";
+    private final Space space;
     private final Path store;
-    private Map<String, String> known;
+    private Map<String, String> known = new HashMap<>();
     private final TreeSet<String> deleted = new TreeSet<>();
 
-    /** Fills home with the shipped data/ plus what was saved in store (which may be null: nothing is kept). */
-    public StateSync(Path home, Path store) throws IOException {
-        this.store = store;
-        copyTree(Disk.ROOT.resolve("data"), home.resolve("data"));
-        Disk.useHome(home);
-        if (store != null) {
-            copyTree(store.resolve("data"), home.resolve("data"));
-            Path list = store.resolve("deleted.json");
-            if (Files.exists(list) && Json.parse(Files.readString(list)) instanceof List<?> l) for (Object rel : l) deleted.add(Py.str(rel));
-            for (String rel : deleted) if (!Files.exists(store.resolve(rel))) Files.deleteIfExists(home.resolve(rel));
+    /** Copies the shipped data/ into a space: the whole demo, or the basics for an account. */
+    static void ship(Path app, Space space) throws IOException {
+        Path to = space.call(Disk::home);
+        try (Stream<Path> s = Files.walk(app.resolve("data"))) {
+            for (Path p : (Iterable<Path>) s::iterator) {
+                String rel = app.relativize(p).toString().replace('\\', '/');
+                if (space.demo ? Py.full(RUNTIME, rel) : !Py.full(BASICS, rel)) continue;
+                if (Files.isDirectory(p)) Files.createDirectories(to.resolve(rel));
+                else Files.copy(p, to.resolve(rel), StandardCopyOption.REPLACE_EXISTING);
+            }
         }
-        known = scan();
+    }
+
+    /** Adds what was saved in store (null: nothing is kept) to the space's shipped data. */
+    StateSync(Space space, Path store) throws IOException {
+        this.space = space;
+        this.store = store;
+        if (store == null) return;
+        Path home = space.call(Disk::home), list = store.resolve("deleted.json");
+        copyTree(store.resolve("data"), home.resolve("data"));
+        if (Files.exists(list) && Json.parse(Files.readString(list)) instanceof List<?> l) for (Object rel : l) deleted.add(Py.str(rel));
+        for (String rel : deleted) if (!Files.exists(store.resolve(rel))) Files.deleteIfExists(home.resolve(rel));
+        known = scan(home);
     }
 
     private static void copyTree(Path from, Path to) throws IOException {
@@ -54,14 +71,14 @@ public final class StateSync {
     }
 
     /** Path → size and change time of every file worth keeping. */
-    private static Map<String, String> scan() throws IOException {
+    private static Map<String, String> scan(Path home) throws IOException {
         Map<String, String> out = new HashMap<>();
         List<Path> files;
-        try (Stream<Path> s = Files.walk(Disk.home().resolve("data"))) {
+        try (Stream<Path> s = Files.walk(home.resolve("data"))) {
             files = s.toList();
         }
         for (Path p : files) {
-            String rel = Disk.rel(p);
+            String rel = home.relativize(p).toString().replace('\\', '/');
             if (rel.startsWith(DB) || rel.endsWith(".tmp")) continue;
             try {
                 BasicFileAttributes a = Files.readAttributes(p, BasicFileAttributes.class);
@@ -77,7 +94,8 @@ public final class StateSync {
     public synchronized void save() {
         if (store == null) return;
         try {
-            Map<String, String> now = scan();
+            Path home = space.call(Disk::home);
+            Map<String, String> now = scan(home);
             boolean list = false;
             for (String rel : new ArrayList<>(known.keySet())) {
                 if (now.containsKey(rel)) continue;
@@ -89,7 +107,7 @@ public final class StateSync {
                 if (e.getValue().equals(known.get(e.getKey()))) continue;
                 Path t = store.resolve(e.getKey());
                 Files.createDirectories(t.getParent());
-                Files.write(t, Files.readAllBytes(Disk.home().resolve(e.getKey())));
+                Files.write(t, Files.readAllBytes(home.resolve(e.getKey())));
                 known.put(e.getKey(), e.getValue());
                 list |= deleted.remove(e.getKey());
             }
@@ -100,33 +118,16 @@ public final class StateSync {
     }
 
     public synchronized void saveDatabase() {
-        if (store == null) return;
-        Path tmp = Disk.home().resolve("shopee-snapshot.db");
+        Path home = space.call(Disk::home), tmp = home.resolve("shopee-snapshot.db");
+        if (store == null || !Files.exists(home.resolve(DB))) return;
         try {
-            Sim.backup(tmp);
+            Files.deleteIfExists(tmp);
+            space.run(() -> Sim.backup(tmp));
             Files.createDirectories(store.resolve(DB).getParent());
             Files.write(store.resolve(DB), Files.readAllBytes(tmp));
             Files.deleteIfExists(tmp);
         } catch (IOException | RuntimeException e) {
             System.err.println("saving the Shopee world failed: " + Py.msg(e));
         }
-    }
-
-    /** Saves every few seconds, the database every five minutes, and everything once more when Cloud Run stops the instance. */
-    public void start() {
-        if (store == null) return;
-        Thread t = new Thread(() -> {
-            for (int i = 1; ; i++) {
-                Py.sleep(3);
-                save();
-                if (i % 100 == 0) saveDatabase();
-            }
-        }, "state-sync");
-        t.setDaemon(true);
-        t.start();
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            save();
-            saveDatabase();
-        }));
     }
 }

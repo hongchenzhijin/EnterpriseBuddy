@@ -5,6 +5,7 @@ import com.enterprisebuddy.toolkit.Suppliers;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Py;
+import com.enterprisebuddy.util.Space;
 import com.enterprisebuddy.util.Web;
 
 import java.nio.file.Path;
@@ -37,7 +38,7 @@ public final class Automations {
         synchronized (Store.LOCK) {
             D d = Store.obj(Store.file("automations.json"));
             if (d == null) {
-                d = D.of("rules", Py.list(
+                d = D.of("rules", !Space.now().demo ? new ArrayList<>() : Py.list(
                         rule("R1", "Chocolate chips — reorder when cookies run low", "PO-2026-09-30-02", "Chocolate chips", D.of("type", "low_stock", "product_id", "P001"), "whatsapp", "Healthy Baker Malaysia", "60110000001", true),
                         rule("R2", "Flour — weekly order every Monday 09:00", "PO-2026-09-30-04", "Flour", D.of("type", "schedule", "weekday", "Mon", "time", "09:00"), "whatsapp", "PJ Grocer Sdn Bhd", "60110000002", true),
                         rule("R3", "Wax paper — every 14 days", "PO-2026-09-30-03", "Wax paper", D.of("type", "every_days", "days", 14, "time", "10:00"), "telegram", "Image Magic", "60110000003", false)),
@@ -87,6 +88,7 @@ public final class Automations {
     private static D stockDoc() {
         D d = Store.obj(Store.file("ingredient_stock.json"));
         if (d != null) return d;
+        if (!Space.now().demo) return new D();
         D units = new D(), rows = new D();
         for (D r : Disk.csv(Disk.path("data/sample/materials.csv"))) units.put(r.s("material_name"), r.s("unit"));
         for (int i = 0; i < SEED.length; i += 3) {
@@ -287,7 +289,7 @@ public final class Automations {
 
     private static String telegram(String text) {
         String tok = System.getenv("TELEGRAM_BOT_TOKEN"), chat = System.getenv("TELEGRAM_CHAT_ID");
-        if (tok == null || chat == null) return "not configured (set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to send for real)";
+        if (tok == null || chat == null || System.getenv("K_SERVICE") != null) return "not configured (set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to send for real)";
         try {
             Web.fetch("https://api.telegram.org/bot" + tok + "/sendMessage", Map.of(), "chat_id=" + Py.quotePlus(chat) + "&text=" + Py.quotePlus(text), 15, 100_000);
             return "sent";

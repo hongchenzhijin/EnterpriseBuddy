@@ -3,6 +3,7 @@ package com.enterprisebuddy.console;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Py;
+import com.enterprisebuddy.util.Space;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -32,12 +33,17 @@ public final class Workspace {
     public static List<D> businesses() {
         synchronized (Store.LOCK) {
             List<D> rows = Store.rows("businesses.json");
-            if (rows.isEmpty()) {
+            if (rows.isEmpty() && Space.now().demo) {
                 rows = Py.list(defaultBusiness().set("created_at", Py.iso(), "collected", new ArrayList<>()));
                 Store.write("businesses.json", rows);
             }
             return rows;
         }
+    }
+
+    /** The business meant when none is named: the demo shop, or an account's first one ("" before it has any). */
+    public static String main() {
+        return Space.now().demo ? SAMPLE : businesses().stream().map(b -> b.s("id")).findFirst().orElse("");
     }
 
     /** The business, or null. */
@@ -68,7 +74,7 @@ public final class Workspace {
         synchronized (Store.LOCK) {
             List<D> rows = businesses();
             String base = Py.or(cut(Py.strip(Py.sub("[^a-z0-9]+", "-", name.toLowerCase(Locale.ROOT)), "-"), 40), "business"), id = base;
-            for (int n = 2; business(id) != null || id.equals(ALL); n++) id = base + "-" + n;
+            for (int n = 2; business(id) != null || id.equals(ALL) || id.equals(SAMPLE); n++) id = base + "-" + n;
             D b = D.of("id", id, "name", cut(name, 80), "emoji", cut(Py.or(emoji, "🏪"), 8), "type", cut(type, 160), "area", cut(area, 160),
                     "description", cut(description, 500), "uses_sample_data", false, "created_at", Py.iso(), "collected", new ArrayList<>());
             rows.add(b);

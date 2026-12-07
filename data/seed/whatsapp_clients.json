@@ -56,7 +56,7 @@
     },
     {
      "from": "me",
-     "text": "So sorry, Jason 😔 A 1-hour wait and a warm drink is not okay.\n\nI've noted it for the owner and arranged a *free iced lemon tea* on your next order (within our RM10 refund limit). The owner will follow up with you today."
+     "text": "So sorry, Jason 😔 A 1-hour wait and a warm drink is not okay.\n\nI've passed this to the owner, who will decide how to put it right and reply to you here."
     },
     {
      "from": "them",
@@ -140,7 +140,7 @@
     },
     {
      "from": "me",
-     "text": "Really sorry, Daniel 🙏 That's our mistake.\n\nWe'll give you the correct *Granola Bar* free on your next pickup, and I've asked the owner to double-check orders before packing."
+     "text": "Really sorry, Daniel 🙏 That's our mistake.\n\nI've passed this to the owner, who will reply to you here about your *Granola Bar*."
     }
    ],
    "order": null
@@ -324,7 +324,7 @@
     },
     {
      "from": "me",
-     "text": "Sorry about that, Ravi 🙏 We'll give you the *2 missing cookies* on your next pickup, and I've told the owner so we check every box."
+     "text": "Sorry about that, Ravi 🙏 I've told the owner about the *2 missing cookies*, and the owner will reply to you here."
     }
    ],
    "order": null
@@ -419,7 +419,7 @@
     },
     {
      "from": "me",
-     "text": "Sorry for the trouble, Wei Jie 🙏 I've flagged the double payment to the owner. Refunds above RM10 are handled by the owner personally, so they'll confirm the refund with you today."
+     "text": "Sorry for the trouble, Wei Jie 🙏 I've flagged the double payment to the owner. Only the owner can decide on refunds, so they'll check it and reply to you here."
     }
    ],
    "order": null

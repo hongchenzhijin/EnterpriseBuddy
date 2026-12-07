@@ -20,6 +20,7 @@ import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Env;
 import com.enterprisebuddy.util.Json;
 import com.enterprisebuddy.util.Py;
+import com.enterprisebuddy.util.Space;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -347,7 +348,7 @@ final class Views {
     static D whatsappChats(String bid) {
         List<D> orders = Inbox.orders(bid, null), out = new ArrayList<>();
         Inbox.load().ds("threads").stream().filter(t -> t.s("channel").equals("whatsapp") && t.s("business_id").equals(bid)).sorted(Comparator.comparing((D t) -> t.s("updated_at")).reversed()).forEach(t ->
-                out.add(D.of("id", t.s("id"), "name", t.d("contact").s("name"), "phone", t.d("contact").s("handle"), "kind", t.d("contact").s("kind", "customer"), "auto_reply", t.b("auto_reply"), "unread", t.i("unread"),
+                out.add(D.of("id", t.s("id"), "name", t.d("contact").s("name"), "phone", t.d("contact").s("handle"), "kind", t.d("contact").s("kind", "customer"), "auto_reply", t.b("auto_reply") && !t.b("owner_needed"), "unread", t.i("unread"),
                         "auto_state", Assistant.autoState(t.s("id")),
                         "messages", t.ds("messages").stream().map(m -> D.of("id", m.get("id"), "from", m.s("from").equals("them") ? "c" : "a", "by", m.s("by"), "text", m.s("text"), "ts", m.get("at"))).toList(),
                         "orders", orders.stream().filter(o -> o.s("thread_id").equals(t.s("id"))).map(o -> pick(o, "id", "total", "status", "items", "fulfilment", "when")).toList())));
@@ -406,7 +407,7 @@ final class Views {
         String type = b.s("type"), name = b.s("name", "the shop");
         boolean food = Py.search("(?i)food|chicken|ayam|kuih|snack|cake|cookie|drink|tea|coffee|nasi|bakery|cafe|café", type);
         List<String> parts = java.util.Arrays.stream(type.split(",|\\band\\b|[—–-]")).map(String::trim).filter(x -> !x.isEmpty()).limit(4).toList();
-        D company = D.of("name", b.s("name", "Campus Crumb"), "tagline", type, "industry", food ? "Food & Beverages" : "Retail", "location", b.s("area"), "hq", b.s("area"), "followers", 120, "size", "1-10 employees", "onLinkedIn", 1,
+        D company = D.of("name", b.s("name", "My business"), "tagline", type, "industry", food ? "Food & Beverages" : "Retail", "location", b.s("area"), "hq", b.s("area"), "followers", 120, "size", "1-10 employees", "onLinkedIn", 1,
                 "website", "", "founded", (int) Py.num(cut(b.s("created_at", "2026"), 4), 2026), "overview", b.s("description", type) + "\n\nRecruiting and messages on this page are managed by Enterprise Buddy.",
                 "specialties", parts.isEmpty() ? List.of("Small business") : parts, "industryTags", food ? List.of("Food & Beverages", "Retail") : List.of("Retail", "E-commerce"));
         Settings.linkedinProfile(b.s("id", bid)).forEach(company::put);
@@ -540,14 +541,14 @@ final class Views {
         }
     }
 
-    private static final Object WINBACK = new Object();
+    private static final Space.Own<Object> WINBACK = new Space.Own<>(Object::new);
 
     /**
      * Customers who bought before but not in the last days: a friendly "need a new order?" message. send = false only previews;
      * send = true sends them (Shopee chat for Shopee buyers, the demo WhatsApp for the rest).
      */
     static D winback(String bid, boolean send, List<String> only, int days) {
-        synchronized (WINBACK) {
+        synchronized (WINBACK.get()) {
             D b = Workspace.biz(bid), sentLog = Store.objOr(Store.file("winback.json")).d(bid);
             LocalDate today = b.b("shopee_shop") ? Sim.local(Sim.now()).toLocalDate() : Py.now().toLocalDate();
             String cutoff = today.minusDays(days).toString(), asked = Py.now().toLocalDate().minusDays(days).toString();

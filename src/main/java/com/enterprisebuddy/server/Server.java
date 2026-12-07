@@ -6,7 +6,6 @@ import com.enterprisebuddy.agent.Run;
 import com.enterprisebuddy.agent.Runs;
 import com.enterprisebuddy.console.Automations;
 import com.enterprisebuddy.console.Inbox;
-import com.enterprisebuddy.console.Tasks;
 import com.enterprisebuddy.console.Workspace;
 import com.enterprisebuddy.shopee.ShopAgent;
 import com.enterprisebuddy.shopee.Sim;
@@ -15,33 +14,30 @@ import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Env;
 import com.enterprisebuddy.util.Json;
 import com.enterprisebuddy.util.Py;
+import com.enterprisebuddy.util.Space;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
-import java.util.Base64;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 
 /** The web server: the console and demo pages, the /api routes, live run updates and the background jobs. */
 public final class Server {
     private Server() {}
 
-    private static final String PASSWORD = Env.get("ENTERPRISE_BUDDY_PASSWORD");
     /** One live-update connection lasts at most this long, because Firebase Hosting cuts requests after 60 s. The page reconnects by itself. */
     private static final int STREAM_S = Math.max(5, Math.min(Env.num("ENTERPRISE_BUDDY_STREAM_SECONDS", 40), 55));
-    /** The app icon, also shown on the password page, so it is served without the password. */
+    /** The app icon, also shown on the login page, so it is served without signing in. */
     private static final D ICONS = D.of("/icon.png", "icon.png", "/icon-small.png", "icon-small.png", "/favicon.ico", "icon-small.png");
-    private static final D PAGES = D.of("", "console", "login", "console", "shop", "shop", "whatsapp", "whatsapp", "shopee", "shopee", "linkedin", "linkedin", "instagram", "instagram");
+    private static final D PAGES = D.of("", "console", "shop", "shop", "whatsapp", "whatsapp", "shopee", "shopee", "linkedin", "linkedin", "instagram", "instagram");
 
     public static HttpServer start(String host, int port) throws IOException {
         HttpServer s = HttpServer.create(new InetSocketAddress(host, port), 100);
@@ -59,7 +55,7 @@ public final class Server {
                 try {
                     job.run();
                 } catch (RuntimeException e) {  // keep the job alive
-                    Runs.audit("action", name + "_error", "error", Py.msg(e));
+                    System.err.println(name + " failed: " + Py.msg(e));
                 }
                 Py.sleep(everyS);
             }
@@ -68,25 +64,53 @@ public final class Server {
         t.start();
     }
 
-    /** Loads saved work and starts everything that runs without a request. */
-    public static void boot() {
-        Sim.install(false);
-        Tasks.recover();
-        Runs.loadSaved();
-        Automations.load();
-        Views.ensureShopeeBusiness();
-        Sim.start();
-        every("automation", 30, 30, () -> {
+    private static final Set<String> WORKING = ConcurrentHashMap.newKeySet();
+
+    /** A job for each person using the app (see Spaces.active). One person's slow job does not hold up the others. */
+    private static void each(String name, double firstS, double everyS, int minutes, Runnable job) {
+        every(name, firstS, everyS, () -> Spaces.active(minutes).forEach(s -> {
+            if (!WORKING.add(s.id + name)) return;
+            Runs.POOL.execute(() -> {
+                try {
+                    if (!s.closed) s.run(job);
+                } catch (RuntimeException e) {
+                    if (!s.closed) System.err.println(name + " failed: " + Py.msg(e));
+                } finally {
+                    WORKING.remove(s.id + name);
+                }
+            });
+        }));
+    }
+
+    /** Prepares the accounts and starts everything that runs without a request. dataDir: the mounted bucket, or "". */
+    public static void boot(boolean cloud, String dataDir) throws IOException {
+        Path keep = !dataDir.isEmpty() ? Path.of(dataDir) : cloud ? null : Disk.ROOT.resolve(".accounts");
+        Space.requireUser();
+        Spaces.init(keep, !dataDir.isEmpty());
+        if (keep != null) Login.keepKey(keep);
+        Thread open = new Thread(Spaces::openRecent, "open-accounts");
+        open.setDaemon(true);
+        open.start();
+        every("old-guests", 60, 60, Spaces::dropOldGuests);
+        if (!dataDir.isEmpty()) {
+            every("save", 3, 3, () -> Spaces.save(false));
+            every("save-database", 300, 300, () -> Spaces.save(true));
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> Spaces.save(true)));
+        }
+        each("shopee-sim", 2, 2, 5, Sim::tick);
+        each("automation", 30, 30, 0, () -> {
             Automations.check(null);
             Automations.publishDue();
         });
-        every("recruiting", 60, 60, Inbox::scan);
-        every("shopee-agent", 8, 90, ShopAgent::runAll);
-        every("winback", 3600, 3600, Views::winbacks);
+        each("recruiting", 60, 60, 60, Inbox::scan);
+        each("shopee-agent", 8, 90, 5, () -> {
+            if (Space.now().demo) ShopAgent.runAll();
+        });
+        each("winback", 3600, 3600, 0, Views::winbacks);
         if (!Ilmu.ready()) return;
-        every("auto-reply", 4, 4, Assistant::autoReplies);
-        every("autopost", 60, 60, Assistant::autoposts);
-        every("daily", 5, 600, () -> Workspace.businesses().forEach(b -> Assistant.daily(b.s("id"), false)));
+        each("auto-reply", 4, 4, 0, Assistant::autoReplies);
+        each("autopost", 60, 60, 0, Assistant::autoposts);
+        each("daily", 5, 600, 60, () -> Workspace.businesses().forEach(b -> Assistant.daily(b.s("id"), false)));
     }
 
     // ------------------------------------------------------------ requests
@@ -97,11 +121,13 @@ public final class Server {
                 if (method.equals("HEAD")) method = "GET";
                 if (path.equals("/healthz") || path.equals("/api/health")) json(x, 200, D.of("ok", true, "ai", Ilmu.ready()));
                 else if (method.equals("GET") && ICONS.containsKey(path)) bytes(x, 200, "image/png", Disk.bytes(Disk.path("web/console/" + ICONS.s(path))));
-                else if (path.equals("/api/unlock") && method.equals("POST")) unlock(x);
-                else if (!allowed(x)) locked(x, path);
-                else if (method.equals("GET")) get(x, path);
-                else if (method.equals("POST")) post(x, path);
-                else json(x, 405, D.of("error", "method not allowed"));
+                else if (!method.equals("GET") && !method.equals("POST")) json(x, 405, D.of("error", "method not allowed"));
+                else if (method.equals("POST") && !sameSite(x)) json(x, 403, D.of("error", "This request came from another website."));
+                else {
+                    String who = Login.who(x.getRequestHeaders().getOrDefault("Cookie", List.of()));
+                    Space user = who == null ? null : Spaces.find(who);
+                    if (!login(x, method, path, user)) inside(user, method.equals("GET") ? () -> get(x, path) : () -> post(x, path));
+                }
             } catch (IllegalArgumentException e) {
                 json(x, 400, D.of("error", Py.msg(e)));
             } catch (IllegalStateException e) {
@@ -195,10 +221,16 @@ public final class Server {
         if (!head && body.length > 0) x.getResponseBody().write(body);
     }
 
+    /** The console page starts with who is signed in. */
+    private static byte[] console() {
+        D me = Views.pick(Spaces.me(), "name", "email", "guest", "tour_done");
+        return Disk.text(Disk.path("web/console/index.html")).replace("\"__ME__\"", Json.dumps(me).replace("<", "\\u003c")).getBytes(StandardCharsets.UTF_8);
+    }
+
     private static void page(HttpExchange x, String path) throws IOException {
         String name = Py.sub("(^/|/?(index\\.html)?$|\\.html$)", "", path);
         if (!PAGES.containsKey(name)) json(x, 404, D.of("error", "not found"));
-        else bytes(x, 200, "text/html; charset=utf-8", Disk.bytes(Disk.path("web/" + PAGES.s(name) + (name.equals("login") ? "/login.html" : "/index.html"))));
+        else bytes(x, 200, "text/html; charset=utf-8", name.isEmpty() ? console() : Disk.bytes(Disk.path("web/" + PAGES.s(name) + "/index.html")));
     }
 
     /** Output files, sample data, guides and the demo shop page; nothing else on the disk. */
@@ -253,67 +285,58 @@ public final class Server {
         out.flush();
     }
 
-    // ------------------------------------------------------------ password
-    /** Firebase Hosting passes on only the cookie named __session. It holds a keyed hash, never the password. */
-    private static String token() {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(PASSWORD.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            return Py.toHex(mac.doFinal("enterprise-buddy session".getBytes(StandardCharsets.UTF_8)));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+    // ------------------------------------------------------------ sign-in
+    private interface Answer {
+        void send() throws IOException;
     }
 
-    private static boolean same(String a, String b) {
-        return MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));
+    private static void inside(Space user, Answer a) throws IOException {
+        IOException[] failed = new IOException[1];
+        user.run(() -> {
+            try {
+                a.send();
+            } catch (IOException e) {
+                failed[0] = e;
+            }
+        });
+        if (failed[0] != null) throw failed[0];
     }
 
-    /** With ENTERPRISE_BUDDY_PASSWORD set, everything needs the session cookie (browsers) or Basic auth (scripts). */
-    private static boolean allowed(HttpExchange x) {
+    /** Other websites open in the same browser may not send changes. */
+    private static boolean sameSite(HttpExchange x) {
         var h = x.getRequestHeaders();
-        if (PASSWORD.isEmpty()) {  // local use: other websites open in the same browser may not send changes
-            String origin = h.getFirst("Origin"), host = h.getFirst("Host"), via = h.getFirst("X-Forwarded-Host");
-            return x.getRequestMethod().equals("GET") || origin == null || origin.endsWith("//" + host) || via != null && origin.endsWith("//" + via);
-        }
-        for (String line : h.getOrDefault("Cookie", List.of())) {
-            for (String c : line.split(";")) if (c.trim().startsWith("__session=") && same(c.trim().substring(10), token())) return true;
-        }
-        String auth = h.getFirst("Authorization");
-        if (auth == null || !auth.startsWith("Basic ")) return false;
-        try {
-            String up = new String(Base64.getDecoder().decode(auth.substring(6).trim()), StandardCharsets.UTF_8);
-            return check(up.substring(up.indexOf(':') + 1));
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
+        String origin = h.getFirst("Origin"), host = h.getFirst("Host"), via = h.getFirst("X-Forwarded-Host");
+        return origin == null || origin.endsWith("//" + host) || via != null && origin.endsWith("//" + via);
     }
 
-    private static final Object GUESS = new Object();
-
-    /** Wrong passwords are answered one at a time, slowly, so they cannot be guessed in bulk. */
-    private static boolean check(String password) {
-        if (same(password, PASSWORD)) return true;
-        synchronized (GUESS) {
-            Py.sleep(0.7);
-        }
-        return false;
+    private static void redirect(HttpExchange x, String to) throws IOException {
+        x.getResponseHeaders().set("Location", to);
+        bytes(x, 302, "text/plain", new byte[0]);
     }
 
-    private static void unlock(HttpExchange x) throws IOException {
-        D body = Json.obj(new String(x.getRequestBody().readNBytes(10_000), StandardCharsets.UTF_8));
-        if (PASSWORD.isEmpty() || !check(body.s("password"))) {
-            json(x, 401, D.of("error", "Wrong password."));
-            return;
-        }
-        boolean https = "https".equals(x.getRequestHeaders().getFirst("X-Forwarded-Proto"));
-        x.getResponseHeaders().set("Set-Cookie", "__session=" + token() + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=1209600" + (https ? "; Secure" : ""));
-        json(x, 200, D.of("ok", true));
-    }
-
-    private static void locked(HttpExchange x, String path) throws IOException {
-        if (PASSWORD.isEmpty()) json(x, 403, D.of("error", "This request came from another website."));
-        else if (path.startsWith("/api/") || path.startsWith("/files/")) json(x, 401, D.of("error", "Please enter the password again (reload the page)."));
-        else bytes(x, 401, "text/html; charset=utf-8", Disk.bytes(Disk.path("web/console/unlock.html")));
+    /** Signing in and out, and sending everybody else to the login page. False when a signed-in user asked for something else. */
+    private static boolean login(HttpExchange x, String method, String path, Space user) throws IOException {
+        boolean post = method.equals("POST"), https = "https".equals(x.getRequestHeaders().getFirst("X-Forwarded-Proto"));
+        if (path.equals("/login") || path.equals("/login/")) {
+            if (user != null) redirect(x, "/");
+            else bytes(x, 200, "text/html; charset=utf-8", Disk.bytes(Disk.path("web/console/login.html")));
+        } else if (path.equals("/api/login") && !post) json(x, 200, Login.config());
+        else if (post && List.of("/api/login", "/api/login/guest", "/api/logout").contains(path)) {
+            Space now = switch (path) {
+                case "/api/login" -> Login.google(Json.obj(new String(x.getRequestBody().readNBytes(20_000), StandardCharsets.UTF_8)).s("token"));
+                case "/api/login/guest" -> Spaces.guest();
+                default -> null;
+            };
+            if (user != null && user != now) Spaces.close(user);
+            x.getResponseHeaders().set("Set-Cookie", Login.cookie(now, https));
+            json(x, 200, D.of("ok", true));
+        } else if (user == null) {
+            if (path.startsWith("/api/") || path.startsWith("/files/")) json(x, 401, D.of("error", "Please sign in again."));
+            else redirect(x, "/login");
+        } else if (post && path.equals("/api/tour")) {
+            user.run(() -> Spaces.saveMe("tour_done", true));
+            json(x, 200, D.of("ok", true));
+        } else return false;
+        return true;
     }
 }

@@ -339,6 +339,11 @@ public final class Dashboard {
         if (waiting > 0) {
             problems.add(0, problem("warning", "✋", waiting + " supplier order" + s(waiting) + " waiting for your OK", "Auto-reorder prepared them because stock is low or a schedule fired.", "Review in Inventory", "tab", "inventory"));
         }
+        List<D> asked = Inbox.load().ds("threads").stream().filter(t -> t.s("business_id").equals(bid) && t.b("owner_needed")).toList();
+        if (!asked.isEmpty()) {
+            problems.add(0, problem("critical", "🛡️", asked.size() + " customer chat" + s(asked.size()) + " need" + (asked.size() == 1 ? "s" : "") + " your answer",
+                    asked.stream().limit(3).map(t -> t.d("contact").s("name") + ": " + t.d("owner_needed").s("topic")).collect(Collectors.joining("; ")) + ". Auto-reply is paused there until you reply.", "Open messages", "tab", "requests"));
+        }
         if (left > 0) {
             problems.add(problem("info", "📝", left + " plan step" + s(left) + " still to do", pr.s("todos_done") + " of " + pr.s("todos_total") + " done · " + pr.s("checkpoints") + " checkpoint" + s(pr.i("checkpoints")) + " reached.",
                     "Open Task Checklist", "tab", "roadmap"));

@@ -5,6 +5,7 @@ src/test/
 target/
 .env
 .firebase/
+.accounts/
 *.log
 # local state stays on this computer
 data/workspace/

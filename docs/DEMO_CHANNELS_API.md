@@ -1,7 +1,8 @@
 # Connecting demo WhatsApp / Instagram / LinkedIn to Enterprise Buddy
 
 Enterprise Buddy's **📥 Online Requests** tab is one inbox for all channels. Any demo app can plug in with three HTTP calls
-to the Enterprise Buddy console (`http://127.0.0.1:8090`). Synthetic people only. When a password is set, send it with HTTP Basic auth.
+to the Enterprise Buddy console (`http://127.0.0.1:8090`). Synthetic people only. Every call needs a signed-in session:
+a page served by Enterprise Buddy has it already; a script first calls `POST /api/login/guest` and sends back the `__session` cookie it gets.
 
 Tip: serve your demo page **from Enterprise Buddy's origin** (put it in the project and add a route like `/instagram/`), or
 call the API from your own dev server — Enterprise Buddy does not send CORS headers, so a page on another port must proxy.

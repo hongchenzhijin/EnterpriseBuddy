@@ -16,20 +16,15 @@ public final class Disk {
 
     /** The application folder (web/, agent_rules.md, the shipped data/). */
     public static final Path ROOT = Path.of(System.getProperty("eb.home", System.getenv().getOrDefault("EB_HOME", "."))).toAbsolutePath().normalize();
-    private static volatile Path home = ROOT;
 
-    /** Moves data/ to another writable folder. */
-    public static void useHome(Path p) {
-        home = p.toAbsolutePath().normalize();
-    }
-
+    /** The folder that holds the current user's data/. */
     public static Path home() {
-        return home;
+        return Space.now().home;
     }
 
     /** Resolves a project-relative path: data/... follows useHome(), everything else is in the app folder. */
     public static Path path(String rel) {
-        return (rel.equals("data") || rel.startsWith("data/") ? home : ROOT).resolve(rel);
+        return (rel.equals("data") || rel.startsWith("data/") ? home() : ROOT).resolve(rel);
     }
 
     public static String text(Path p) {
@@ -137,6 +132,7 @@ public final class Disk {
     /** Project-relative path with forward slashes. */
     public static String rel(Path p) {
         Path a = p.toAbsolutePath().normalize();
+        Path home = home();
         return (a.startsWith(home) ? home : ROOT).relativize(a).toString().replace('\\', '/');
     }
 

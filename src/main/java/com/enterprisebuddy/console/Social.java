@@ -4,6 +4,7 @@ import com.enterprisebuddy.agent.Muse;
 import com.enterprisebuddy.agent.Runs;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Py;
+import com.enterprisebuddy.util.Space;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -238,7 +239,9 @@ public final class Social {
         try (ExecutorService each = Executors.newVirtualThreadPerTaskExecutor()) {
             for (D a : actions) {
                 a.remove("_image");
-                if (a.s("type").equals("create_post") && !a.s("caption").isBlank() && !bid.equals(Workspace.ALL)) each.submit(() -> a.put("_image", imageFor(bid, topic(a), cut(a.s("subtitle"), 80), "New post", timeoutS)));
+                if (a.s("type").equals("create_post") && !a.s("caption").isBlank() && !bid.equals(Workspace.ALL)) each.submit(Space.carry(() -> {
+                    a.put("_image", imageFor(bid, topic(a), cut(a.s("subtitle"), 80), "New post", timeoutS));
+                }));
             }
         }
     }

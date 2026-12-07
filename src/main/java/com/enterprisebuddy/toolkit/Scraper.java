@@ -4,6 +4,7 @@ import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Json;
 import com.enterprisebuddy.util.Py;
+import com.enterprisebuddy.util.Space;
 import com.enterprisebuddy.util.Web;
 
 import java.io.IOException;
@@ -208,7 +209,7 @@ public final class Scraper {
         Map<String, Future<D>> jobs = new LinkedHashMap<>();
         Map<String, D> scraped = new LinkedHashMap<>();
         try (ExecutorService ex = Executors.newFixedThreadPool(4)) {
-            for (D r : rows) if (r.s("source_url").startsWith("http")) jobs.computeIfAbsent(r.s("source_url"), u -> ex.submit(() -> scrape(u)));
+            for (D r : rows) if (r.s("source_url").startsWith("http")) jobs.computeIfAbsent(r.s("source_url"), u -> ex.submit(Space.<D>carryCall(() -> scrape(u))::get));
             jobs.forEach((u, f) -> {
                 try {
                     scraped.put(u, f.get());

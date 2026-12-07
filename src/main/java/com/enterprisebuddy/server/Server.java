@@ -39,6 +39,8 @@ public final class Server {
     private static final String PASSWORD = Env.get("ENTERPRISE_BUDDY_PASSWORD");
     /** One live-update connection lasts at most this long, because Firebase Hosting cuts requests after 60 s. The page reconnects by itself. */
     private static final int STREAM_S = Math.max(5, Math.min(Env.num("ENTERPRISE_BUDDY_STREAM_SECONDS", 40), 55));
+    /** The app icon, also shown on the password page, so it is served without the password. */
+    private static final D ICONS = D.of("/icon.png", "icon.png", "/icon-small.png", "icon-small.png", "/favicon.ico", "icon-small.png");
     private static final D PAGES = D.of("", "console", "login", "console", "shop", "shop", "whatsapp", "whatsapp", "shopee", "shopee", "linkedin", "linkedin", "instagram", "instagram");
 
     public static HttpServer start(String host, int port) throws IOException {
@@ -94,6 +96,7 @@ public final class Server {
             try {
                 if (method.equals("HEAD")) method = "GET";
                 if (path.equals("/healthz") || path.equals("/api/health")) json(x, 200, D.of("ok", true, "ai", Ilmu.ready()));
+                else if (method.equals("GET") && ICONS.containsKey(path)) bytes(x, 200, "image/png", Disk.bytes(Disk.path("web/console/" + ICONS.s(path))));
                 else if (path.equals("/api/unlock") && method.equals("POST")) unlock(x);
                 else if (!allowed(x)) locked(x, path);
                 else if (method.equals("GET")) get(x, path);

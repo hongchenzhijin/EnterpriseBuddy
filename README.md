@@ -18,6 +18,7 @@ A student selling snacks on campus does every job alone: answering WhatsApp, cou
 | Run a Shopee shop | Checks orders, products, reviews, service and sales, then proposes fixes |
 | Find a helper | Scores candidates against the role the owner needs |
 | Stay on track | Turns goals and routines into a daily list and a task checklist |
+| Get reminded | A pet (parrot, cat or dog) shows new users around, says what can be done now and opens a new chat when tapped. Set it up in Tools → Pet |
 
 ## Why the owner can trust it
 

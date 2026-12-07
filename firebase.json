@@ -1,0 +1,9 @@
+{
+  "hosting": {
+    "public": "hosting",
+    "ignore": ["firebase.json", "**/.*"],
+    "rewrites": [
+      { "source": "**", "run": { "serviceId": "enterprise-buddy", "region": "asia-southeast1" } }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+# What "gcloud run deploy --source ." uploads: everything except this.
+.git
+.gitignore
+src/test/
+target/
+.env
+.firebase/
+*.log
+# local state stays on this computer
+data/workspace/
+data/shopee/shopee.db*
+data/shopee/agent.json
+data/output/console_runs/
+data/output/console_audit.jsonl
+data/output/plans/
+data/output/media/
+data/output/scraped/

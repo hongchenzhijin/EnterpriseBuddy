@@ -1,0 +1,517 @@
+{
+ "clients": [
+  {
+   "name": "Aisyah Rahman",
+   "phone": "60123384410",
+   "minutes_ago": 3,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "Hi! Can I get 2 iced lemon tea and 1 box of chocolate chip cookies? Self pickup"
+    },
+    {
+     "from": "me",
+     "text": "Hi Aisyah! 😊 Here's your order:\n• 2× Iced Lemon Tea 500ml – RM9.00\n• 1× Chocolate Chip Cookies (6pcs) – RM6.00\n*Total: RM15.00* (campus pickup)\n\nReply *YES* to confirm."
+    },
+    {
+     "from": "them",
+     "text": "Yes confirm"
+    },
+    {
+     "from": "me",
+     "text": "✅ Order confirmed! Ready for pickup in *15 minutes* at our campus stall. Pay by DuitNow QR or cash. See you soon!"
+    }
+   ],
+   "order": {
+    "items": [
+     {
+      "item": "Iced Lemon Tea 500ml",
+      "qty": 2,
+      "price": "4.50",
+      "line_total": "9.00"
+     },
+     {
+      "item": "Chocolate Chip Cookies (6pcs)",
+      "qty": 1,
+      "price": "6.00",
+      "line_total": "6.00"
+     }
+    ],
+    "total": "15.00",
+    "fulfilment": "pickup",
+    "when": "today, 15 min",
+    "status": "pending"
+   }
+  },
+  {
+   "name": "Jason Tan",
+   "phone": "60167720193",
+   "minutes_ago": 11,
+   "unread": 2,
+   "messages": [
+    {
+     "from": "them",
+     "text": "My order was ready 1 hour late and the lemon tea was already warm. Not acceptable."
+    },
+    {
+     "from": "me",
+     "text": "So sorry, Jason 😔 A 1-hour wait and a warm drink is not okay.\n\nI've noted it for the owner and arranged a *free iced lemon tea* on your next order (within our RM10 refund limit). The owner will follow up with you today."
+    },
+    {
+     "from": "them",
+     "text": "Ok thanks for the quick response"
+    },
+    {
+     "from": "me",
+     "text": "Thank you for your patience, Jason 🙏 We'll make it right."
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Priya Nair",
+   "phone": "60172015582",
+   "minutes_ago": 26,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "Love your muffins! Could you make an eggless one? I'm allergic to egg 🥲"
+    },
+    {
+     "from": "me",
+     "text": "Thank you Priya! 💡 An eggless muffin is a great idea — I've passed it to the owner.\n\nBecause it's about an allergy, the owner will reply to you personally; we can't guarantee any current item is egg-free."
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Muhammad Hafiz",
+   "phone": "60134809921",
+   "minutes_ago": 41,
+   "unread": 1,
+   "messages": [
+    {
+     "from": "them",
+     "text": "Assalamualaikum, nak order 10 spicy chicken bun and 6 banana muffin for our club meeting tomorrow"
+    },
+    {
+     "from": "me",
+     "text": "Waalaikumsalam Hafiz! 🙌\n• 10× Spicy Chicken Bun – RM55.00\n• 6× Banana Muffin – RM30.00\n*Total: RM85.00*\n\nPickup or campus delivery?"
+    },
+    {
+     "from": "them",
+     "text": "Delivery to KK8 lobby, UM"
+    },
+    {
+     "from": "me",
+     "text": "Got it! 📍 KK8 lobby, UM\n*Total: RM85.00*\n\nWhat time tomorrow (8am–6pm)? Then reply *YES* to confirm."
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Mei Ling Chong",
+   "phone": "60129053347",
+   "minutes_ago": 58,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "Hello, where is your stall ah? Open what time?"
+    },
+    {
+     "from": "me",
+     "text": "Hi Mei Ling! 👋 We do *campus pickup at Universiti Malaya*, Monday–Friday *8am–6pm*. Send us your order and we'll tell you exactly where to collect it ☺️"
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Daniel Lim",
+   "phone": "60193661208",
+   "minutes_ago": 85,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "I ordered a granola bar but got a banana muffin instead. Wrong order again 😤"
+    },
+    {
+     "from": "me",
+     "text": "Really sorry, Daniel 🙏 That's our mistake.\n\nWe'll give you the correct *Granola Bar* free on your next pickup, and I've asked the owner to double-check orders before packing."
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Siti Nur Azman",
+   "phone": "60112045778",
+   "minutes_ago": 122,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "2 spicy chicken bun delivery to KK12 please"
+    },
+    {
+     "from": "me",
+     "text": "Hi Siti! 😊\n• 2× Spicy Chicken Bun – RM11.00\n*Total: RM11.00* (campus delivery to KK12)\n\nReply *YES* to confirm."
+    },
+    {
+     "from": "them",
+     "text": "Yes"
+    },
+    {
+     "from": "me",
+     "text": "✅ Confirmed! Arriving at KK12 in about *30 minutes* 🛵 Pay by DuitNow QR or cash on delivery."
+    }
+   ],
+   "order": {
+    "items": [
+     {
+      "item": "Spicy Chicken Bun",
+      "qty": 2,
+      "price": "5.50",
+      "line_total": "11.00"
+     }
+    ],
+    "total": "11.00",
+    "fulfilment": "delivery",
+    "when": "today, 30 min",
+    "status": "done"
+   }
+  },
+  {
+   "name": "Kevin Ong",
+   "phone": "60169182264",
+   "minutes_ago": 170,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "Would be nice if you had a loyalty card. I buy almost every day haha"
+    },
+    {
+     "from": "me",
+     "text": "Haha we love seeing you every day, Kevin! 💚\n\nA loyalty stamp card is a great idea — I've passed it to the owner."
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Nurul Izzah",
+   "phone": "60146630915",
+   "minutes_ago": 230,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "The helper at the stall this morning was very rude to my friend. Very upset."
+    },
+    {
+     "from": "me",
+     "text": "Nurul, I'm truly sorry 😔 Everyone deserves to be treated with respect.\n\nI've escalated this to the owner, who will talk to the helper and contact you personally today."
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Arjun Pillai",
+   "phone": "60124476630",
+   "minutes_ago": 300,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "Do you do bulk orders? Need snacks + drinks for 30 people at our society event next Friday"
+    },
+    {
+     "from": "me",
+     "text": "Yes we can, Arjun! 🎉 For 30 people a mix of *Spicy Chicken Buns, Banana Muffins and Iced Lemon Tea* works well.\n\nShare the venue on campus and the time, and the owner will confirm the quantities and total for you."
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Grace Lee",
+   "phone": "60175542981",
+   "minutes_ago": 380,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "Hope you can add more vegan options! 😅"
+    },
+    {
+     "from": "me",
+     "text": "Thanks Grace! 🌱 More vegan choices — noted and passed to the owner. We'll let you know if we try one."
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Faizal Hamid",
+   "phone": "60132098874",
+   "minutes_ago": 460,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "Can pay with touch n go?"
+    },
+    {
+     "from": "me",
+     "text": "Hi Faizal! Yes 👍 We accept *DuitNow QR* (works with Touch 'n Go eWallet) and cash."
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Chloe Tan",
+   "phone": "60111098335",
+   "minutes_ago": 600,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "1 iced lemon tea and 1 cookies, pickup in 10 min"
+    },
+    {
+     "from": "me",
+     "text": "Hi Chloe! 🍋\n• 1× Iced Lemon Tea 500ml – RM4.50\n• 1× Chocolate Chip Cookies (6pcs) – RM6.00\n*Total: RM10.50*, pickup\n\nReply *YES* to confirm."
+    },
+    {
+     "from": "them",
+     "text": "yes pls"
+    },
+    {
+     "from": "me",
+     "text": "✅ Confirmed! It'll be ready in 10 minutes 🙌"
+    }
+   ],
+   "order": {
+    "items": [
+     {
+      "item": "Iced Lemon Tea 500ml",
+      "qty": 1,
+      "price": "4.50",
+      "line_total": "4.50"
+     },
+     {
+      "item": "Chocolate Chip Cookies (6pcs)",
+      "qty": 1,
+      "price": "6.00",
+      "line_total": "6.00"
+     }
+    ],
+    "total": "10.50",
+    "fulfilment": "pickup",
+    "when": "10 min",
+    "status": "done"
+   }
+  },
+  {
+   "name": "Ravi Kumar",
+   "phone": "60198724416",
+   "minutes_ago": 900,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "My cookie box only had 4 cookies inside, it should be 6."
+    },
+    {
+     "from": "me",
+     "text": "Sorry about that, Ravi 🙏 We'll give you the *2 missing cookies* on your next pickup, and I've told the owner so we check every box."
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Hannah Wong",
+   "phone": "60126601937",
+   "minutes_ago": 1500,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "Any chance to open later? 6pm is too early for us night owls 🦉"
+    },
+    {
+     "from": "me",
+     "text": "Haha fellow night owl! 🦉 Later opening hours — noted and passed to the owner. Thanks Hannah!"
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Amirul Hakim",
+   "phone": "60173308812",
+   "minutes_ago": 1600,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "3 iced lemon tea 3 granola bar deliver to KK5 please"
+    },
+    {
+     "from": "me",
+     "text": "Hi Amirul!\n• 3× Iced Lemon Tea 500ml – RM13.50\n• 3× Granola Bar – RM12.00\n*Total: RM25.50* (campus delivery to KK5)\n\nReply *YES* to confirm."
+    },
+    {
+     "from": "them",
+     "text": "confirm"
+    },
+    {
+     "from": "me",
+     "text": "✅ Confirmed! On the way to KK5 in about 30 minutes 🛵"
+    }
+   ],
+   "order": {
+    "items": [
+     {
+      "item": "Iced Lemon Tea 500ml",
+      "qty": 3,
+      "price": "4.50",
+      "line_total": "13.50"
+     },
+     {
+      "item": "Granola Bar",
+      "qty": 3,
+      "price": "4.00",
+      "line_total": "12.00"
+     }
+    ],
+    "total": "25.50",
+    "fulfilment": "delivery",
+    "when": "30 min",
+    "status": "done"
+   }
+  },
+  {
+   "name": "Sarah Lim",
+   "phone": "60162057741",
+   "minutes_ago": 1700,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "Is your food halal? Bringing my Muslim friends"
+    },
+    {
+     "from": "me",
+     "text": "Hi Sarah! 😊 Good question — we don't have a halal certificate on file, so I've asked the owner to answer you directly with the details of our ingredients."
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Wei Jie Tan",
+   "phone": "60115532009",
+   "minutes_ago": 2900,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "I paid twice by DuitNow for yesterday's order!"
+    },
+    {
+     "from": "me",
+     "text": "Sorry for the trouble, Wei Jie 🙏 I've flagged the double payment to the owner. Refunds above RM10 are handled by the owner personally, so they'll confirm the refund with you today."
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Farah Diana",
+   "phone": "60137781450",
+   "minutes_ago": 3000,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "4 boxes of chocolate chip cookies for a birthday, delivery pls"
+    },
+    {
+     "from": "me",
+     "text": "Happy birthday to the lucky one! 🎂\n• 4× Chocolate Chip Cookies (6pcs) – RM24.00\n\nPlease share your *delivery place on campus* 📍"
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Jonathan Chua",
+   "phone": "60123196604",
+   "minutes_ago": 4300,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "Suggestion: give a discount if we bring our own cup? Reduce plastic 🌍"
+    },
+    {
+     "from": "me",
+     "text": "Love it, Jonathan! 🌍 A bring-your-own-cup discount — noted and passed to the owner. Thank you!"
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Lakshmi Devi",
+   "phone": "60178862209",
+   "minutes_ago": 4500,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "Just wanna say the banana muffin was amazing, my whole group loved it ❤️"
+    },
+    {
+     "from": "me",
+     "text": "Aww thank you so much, Lakshmi! ❤️ That made our day. See you again soon!"
+    }
+   ],
+   "order": null
+  },
+  {
+   "name": "Zulkifli Omar",
+   "phone": "60194013375",
+   "minutes_ago": 5800,
+   "unread": 0,
+   "messages": [
+    {
+     "from": "them",
+     "text": "2 iced lemon tea takeaway, I'll collect"
+    },
+    {
+     "from": "me",
+     "text": "Hi Zulkifli! 🍋\n• 2× Iced Lemon Tea 500ml – RM9.00\n*Total: RM9.00*, self-collect\n\nReply *YES* to confirm."
+    },
+    {
+     "from": "them",
+     "text": "ok"
+    },
+    {
+     "from": "me",
+     "text": "✅ Confirmed! Ready in 15 minutes."
+    }
+   ],
+   "order": {
+    "items": [
+     {
+      "item": "Iced Lemon Tea 500ml",
+      "qty": 2,
+      "price": "4.50",
+      "line_total": "9.00"
+     }
+    ],
+    "total": "9.00",
+    "fulfilment": "pickup",
+    "when": "15 min",
+    "status": "done"
+   }
+  }
+ ]
+}

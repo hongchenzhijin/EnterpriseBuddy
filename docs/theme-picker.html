@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Enterprise Buddy themes</title>
+<style>
+/* The picker itself stays neutral grey so only the themes bring colour. */
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:#e3e3e3;color:#161616;font:15px/1.5 Inter,ui-sans-serif,system-ui,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;text-align:left}
+:focus-visible{outline:3px solid #161616;outline-offset:2px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:12px 20px;background:#fff;border-bottom:1px solid #c6c6c6}
+header h1{font-size:20px;line-height:1.2;margin:0;font-weight:700}
+.grow{flex:1}
+.seg{display:flex;border:1px solid #8b8b8b;border-radius:7px;overflow:hidden}
+.seg button{padding:7px 14px;font-weight:600;font-size:14px}
+.seg button+button{border-left:1px solid #8b8b8b}
+.seg button[aria-pressed=true]{background:#161616;color:#fff}
+.plain{padding:7px 14px;font-weight:600;font-size:14px;border:1px solid #8b8b8b;border-radius:7px;background:#fff}
+.solid{padding:8px 16px;font-weight:600;font-size:14px;border-radius:7px;background:#161616;color:#fff}
+
+#all{flex:1;overflow:auto;padding:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:24px 20px;align-content:start}
+.card{display:block;width:100%;padding:0}
+.shot{display:block;position:relative;overflow:hidden;aspect-ratio:1120/700;border-radius:8px;border:1px solid #a9a9a9}
+.card:hover .shot{outline:3px solid #161616}
+.shot .app{position:absolute;left:0;top:0;width:1120px;height:700px;transform-origin:0 0;pointer-events:none}
+.cap{display:block;margin-top:8px}
+.cap b{font-size:16px}
+.cap span{display:block;font-size:14px;color:#444}
+
+#one{flex:1;min-height:0;display:flex;flex-direction:column}
+#stage{flex:1;min-height:0}
+#stage .app{height:100%}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding:10px 20px;background:#fff;border-top:1px solid #c6c6c6}
+.sw{display:flex;gap:6px}
+.sw button{width:46px;height:38px;border-radius:7px;overflow:hidden;display:flex;border:1px solid #8b8b8b;padding:0}
+.sw button[aria-pressed=true]{outline:3px solid #161616;outline-offset:2px}
+.sw i{flex:1;height:100%}
+.about{flex:1 1 300px;font-size:14px;line-height:1.4;color:#333}
+.about b{color:#161616;font-size:15px}
+
+/* ---- the app preview: everything coloured comes from the theme ---- */
+.app{display:flex;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5;overflow:hidden;container-type:inline-size;text-align:left}
+.app *{box-sizing:border-box}
+.side{width:250px;flex:none;background:var(--side);color:var(--sideInk);display:flex;flex-direction:column;padding:14px 10px;gap:2px;font-size:13.5px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15.5px;padding:2px 6px 12px}
+.logo{width:24px;height:24px;border-radius:6px;background:var(--hi);color:var(--hiInk);display:grid;place-items:center;font-size:13px;font-weight:800;flex:none}
+.shop{border:1px solid var(--sideLine);border-radius:6px;padding:7px 10px;margin:0 2px 8px;background:var(--sideField)}
+.nv{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:6px;font-weight:500}
+.nv.on{background:var(--sideOn);color:var(--sideOnInk);font-weight:650}
+.cnt{background:var(--badge);color:var(--badgeInk);font-size:11.5px;font-weight:700;border-radius:9px;padding:0 7px}
+.lbl{font-size:12px;color:var(--sideMuted);padding:14px 10px 4px}
+.foot{margin-top:auto;border-top:1px solid var(--sideLine);padding:10px 10px 0;color:var(--sideMuted);font-size:12.5px}
+.main{flex:1;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 24px;background:var(--panel);border-bottom:1px solid var(--line)}
+.top b{font-size:16px}
+.mut{color:var(--muted);font-size:13px}
+.body{flex:1;overflow:auto;padding:22px 24px}
+.in{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.btn{display:inline-block;background:var(--act);color:var(--actInk);border-radius:6px;padding:7px 14px;font-weight:600;font-size:13.5px;white-space:nowrap}
+.btn.soft{background:var(--soft);color:var(--softInk)}
+.me{align-self:flex-end;background:var(--act);color:var(--actInk);border-radius:12px 12px 3px 12px;padding:9px 14px;max-width:75%}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:14px 16px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.tag{font-size:12.5px;font-weight:600;border-radius:5px;padding:2px 8px;white-space:nowrap}
+.ok{background:var(--okbg);color:var(--ok)}
+.warn{background:var(--warnbg);color:var(--warn)}
+.bad{background:var(--badbg);color:var(--bad)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.comp{padding:12px 24px;background:var(--panel);border-top:1px solid var(--line)}
+.comp>div{max-width:820px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--field);border-radius:9px;padding:8px 8px 8px 14px;color:var(--muted)}
+.prog{height:10px;border-radius:5px;background:var(--soft);overflow:hidden}
+.prog i{display:block;height:100%;width:50%;background:var(--act)}
+.chk{width:18px;height:18px;border:1.5px solid var(--muted);border-radius:5px;flex:none;display:grid;place-items:center;font-size:12px;font-weight:800}
+.chk.y{background:var(--act);border-color:var(--act);color:var(--actInk)}
+.task{flex:1}
+.task.y{text-decoration:line-through;color:var(--muted)}
+.hero{flex:1.25;background:var(--side);color:var(--sideInk);padding:40px 48px;display:flex;flex-direction:column;justify-content:space-between}
+.hero .brand{padding:0;font-size:18px}
+.hero h2{font-size:34px;line-height:1.18;margin:0 0 14px;max-width:460px;letter-spacing:-.01em}
+.hero p{margin:0;max-width:430px}
+.hero small{color:var(--sideMuted);font-size:13px}
+.login{flex:1;display:grid;place-items:center;padding:24px}
+.login>div{width:100%;max-width:340px;display:grid;gap:12px}
+.login h3{font-size:24px;margin:0;line-height:1.2}
+.inp{border:1px solid var(--field);background:var(--panel);border-radius:8px;padding:10px 12px;color:var(--muted)}
+.login .btn{text-align:center;padding:11px;font-size:15px}
+@container (max-width:760px){.side{width:190px}.body,.top,.comp{padding-left:14px;padding-right:14px}}
+@container (max-width:600px){.side,.hero{display:none}.main{border-top:10px solid var(--side)}.login{border-top:90px solid var(--side)}}
+@media(max-width:600px){header,.bar{padding:10px 16px}#all{padding:16px}.sw{width:100%}.sw button{flex:1;width:auto}.about{flex-basis:100%}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Pick a theme colour</h1>
+  <span class="grow"></span>
+  <button class="plain" id="back" hidden>Show all</button>
+  <div class="seg" id="screens" role="group" aria-label="Screen to preview">
+    <button data-s="chat">Chat</button><button data-s="today">Today</button><button data-s="login">Sign in</button>
+  </div>
+</header>
+<main id="all"></main>
+<section id="one" hidden>
+  <div id="stage"></div>
+  <div class="bar">
+    <div class="sw" id="sw" role="group" aria-label="Themes"></div>
+    <div class="about" id="about" aria-live="polite"></div>
+    <button class="solid" id="copy">Copy my choice</button>
+  </div>
+</section>
+<script>
+{
+// Status colours stay the same in every light theme, so red always means a problem.
+const LIGHT = { panel:"#ffffff", ok:"#166534", okbg:"#e9f7ee", warn:"#8a3f0c", warnbg:"#fdf1d8", bad:"#b01c1c", badbg:"#fdeaea", badge:"#c62828", badgeInk:"#ffffff" };
+const T = [
+ { n:"1", name:"Bunga Telang", d:"Butterfly-pea periwinkle with a squeeze of lime. Light, calm sidebar.",
+   bg:"#f3f4fb", ink:"#1b1a3a", muted:"#5c5c7c", line:"#d9dbee", field:"#a9acd0", side:"#bcc4f3", sideInk:"#1f1e4b", sideMuted:"#41427a", sideLine:"#98a2df", sideField:"#cfd5f8", sideOn:"#2d2b6b", sideOnInk:"#ffffff", act:"#2d2b6b", actInk:"#ffffff", soft:"#e3e6fa", softInk:"#2d2b6b", hi:"#d6e84c", hiInk:"#23224f" },
+ { n:"2", name:"Manggis", d:"Mangosteen skin, white flesh, green cap. Dark sidebar like today's, but richer.",
+   bg:"#f7f3f6", ink:"#28121f", muted:"#715c69", line:"#e5d9e1", field:"#bda6b4", side:"#43162f", sideInk:"#f7e6ef", sideMuted:"#d0a7bc", sideLine:"#74405a", sideField:"#351024", sideOn:"#b9d48b", sideOnInk:"#2a1020", act:"#76234f", actInk:"#ffffff", soft:"#f1dfe9", softInk:"#6a1d46", hi:"#b9d48b", hiInk:"#2a1020" },
+ { n:"3", name:"Nyonya", d:"Peranakan porcelain: turquoise with a magenta peony. The most colourful.",
+   bg:"#f0f8f7", ink:"#10302f", muted:"#4c6b69", line:"#cfe3e0", field:"#93b8b4", side:"#83d3ca", sideInk:"#0c3432", sideMuted:"#164f4b", sideLine:"#55aea5", sideField:"#a3e0d9", sideOn:"#a0185c", sideOnInk:"#ffffff", act:"#a0185c", actInk:"#ffffff", soft:"#d8f0ed", softInk:"#0f4f4a", hi:"#a0185c", hiInk:"#ffffff" },
+ { n:"4", name:"Sirap Bandung", d:"Rose-milk pink with cobalt buttons. Friendly, and easy to remember.",
+   bg:"#fdf7f9", ink:"#1c1f3d", muted:"#62647f", line:"#eedce3", field:"#c9aab6", side:"#f5b8ca", sideInk:"#2b1730", sideMuted:"#653250", sideLine:"#dd8fa8", sideField:"#facfdb", sideOn:"#2140b8", sideOnInk:"#ffffff", act:"#2140b8", actInk:"#ffffff", soft:"#fbe1e9", softInk:"#21389a", hi:"#2140b8", hiInk:"#ffffff" },
+ { n:"5", name:"Kunyit", d:"Turmeric yellow with black buttons on white. The boldest. Yellow warnings stand out less here.",
+   bg:"#f7f7f7", ink:"#191919", muted:"#5f5f5f", line:"#dedede", field:"#a6a6a6", side:"#f7bd16", sideInk:"#1d1700", sideMuted:"#564300", sideLine:"#c99500", sideField:"#ffd04f", sideOn:"#1c1a14", sideOnInk:"#ffffff", act:"#1c1a14", actInk:"#ffffff", soft:"#ececec", softInk:"#1c1a14", hi:"#1c1a14", hiInk:"#f7bd16" },
+ { n:"6", name:"Pasar Malam", d:"A full dark theme: night-market blue-green under warm stall lamps. The most work to apply.",
+   bg:"#10242c", ink:"#e8f0f1", muted:"#a3b8bd", line:"#2c4750", field:"#54737d", side:"#0a181e", sideInk:"#dce8ea", sideMuted:"#93abb1", sideLine:"#2b444d", sideField:"#132830", sideOn:"#ffbd8a", sideOnInk:"#2b1606", act:"#ffbd8a", actInk:"#2b1606", soft:"#26434d", softInk:"#e8f0f1", hi:"#ffbd8a", hiInk:"#2b1606",
+   panel:"#18313a", ok:"#93e0ae", okbg:"#17432f", warn:"#f6d27a", warnbg:"#473a14", bad:"#ffb0a8", badbg:"#54231f", badge:"#ff8a80", badgeInk:"#300705" },
+ { n:"7", name:"Tiffin", d:"Brushed-steel grey with deep petrol blue. The quietest and most businesslike.",
+   bg:"#f4f5f6", ink:"#152127", muted:"#576369", line:"#d8dcdf", field:"#a0a9ae", side:"#c3cacf", sideInk:"#14242c", sideMuted:"#3c4a52", sideLine:"#9aa5ac", sideField:"#d5dade", sideOn:"#0d4a60", sideOnInk:"#ffffff", act:"#0d4a60", actInk:"#ffffff", soft:"#dfe7eb", softInk:"#0d4a60", hi:"#0d4a60", hiInk:"#ffffff" },
+ { n:"0", name:"Current", d:"Dark green and cream, what the app uses now. Here to compare.",
+   bg:"#f6f3ec", ink:"#18181b", muted:"#66666e", line:"#e4ddcf", field:"#d9d2c3", side:"#20322a", sideInk:"#e9efe9", sideMuted:"#9fb7a7", sideLine:"#3b5a4b", sideField:"#172720", sideOn:"#2b4237", sideOnInk:"#ffffff", act:"#243b32", actInk:"#ffffff", soft:"#e6ece2", softInk:"#243b32", hi:"#e6ece2", hiInk:"#243b32" },
+].map(t => ({ ...LIGHT, ...t }));
+
+const brand = `<div class="brand"><span class="logo">E</span>Enterprise Buddy</div>`;
+const side = on => `<div class="side">${brand}<div class="shop">Campus Crumb</div>
+  ${["Dashboard", "Chat", "Today", "Orders", "Customers", "Suppliers"].map(x => `<div class="nv${x === on ? " on" : ""}">${x}${x === "Orders" ? '<span class="cnt">3</span>' : ""}</div>`).join("")}
+  <div class="lbl">Recent chats</div><div class="nv">Restock for Monday</div><div class="nv">Lemon tea promo</div><div class="nv">Part-time job ad</div>
+  <div class="foot">Guest</div></div>`;
+const top_ = t => `<div class="top"><div><b>${t}</b><div class="mut">Campus Crumb</div></div><span class="btn soft">Alerts</span></div>`;
+const task = (y, t, tag) => `<div class="row"><span class="chk${y ? " y" : ""}">${y ? "✓" : ""}</span><span class="task${y ? " y" : ""}">${t}</span>${tag || ""}</div>`;
+const SCREENS = {
+  chat: `${side("Chat")}<div class="main">${top_("Chat")}<div class="body"><div class="in">
+    <div class="me">What should I restock before Monday?</div>
+    <div>Two items need attention. Chicken buns will run out first, so I drafted an order for you to check.</div>
+    <div class="box"><b>Stock check</b>
+      <div class="row"><span>Spicy Chicken Bun</span><span class="tag bad">6 left</span></div>
+      <div class="row"><span>Chocolate Chip Cookies (6pcs)</span><span class="tag warn">17 left</span></div>
+      <div class="row"><span>Iced Lemon Tea 500ml</span><span class="tag ok">96 left</span></div>
+      <div class="acts"><span class="btn">Approve order</span><span class="btn soft">Change it</span></div></div>
+    </div></div><div class="comp"><div><span>Ask Enterprise Buddy anything…</span><span class="btn">Send</span></div></div></div>`,
+  today: `${side("Today")}<div class="main">${top_("Today")}<div class="body"><div class="in">
+    <div><b>2 of 4 done</b><div class="prog" style="margin-top:6px"><i></i></div></div>
+    <div class="box">${task(1, "Pack the morning marketplace orders")}${task(1, "Reply to the cookie review")}${task(0, "Order chicken buns from the supplier", '<span class="tag bad">Urgent</span>')}${task(0, "Approve tomorrow's Instagram post", '<span class="tag warn">Due 5 pm</span>')}</div>
+    <div class="box"><b>Orders</b>
+      <div class="row"><span>Banana Muffin × 2</span><span class="tag ok">Shipped</span></div>
+      <div class="row"><span>Iced Lemon Tea × 4</span><span class="btn">Mark ready</span></div></div>
+    </div></div></div>`,
+  login: `<div class="hero">${brand}<div><h2>Your AI operations partner for a small business.</h2><p>Chat with an agent that knows your sales, stock, suppliers and customers.</p></div><small>Powered by ILMU</small></div>
+    <div class="login"><div><h3>Welcome back</h3><div class="inp">you@example.com</div><div class="inp">Password</div><span class="btn">Sign in</span><span class="btn soft">Continue as guest</span></div></div>`,
+};
+const vars = t => Object.entries(t).filter(([, v]) => v[0] === "#").map(([k, v]) => `--${k}:${v}`).join(";");
+const app = t => `<div class="app" style="${vars(t)}">${SCREENS[screen_]}</div>`;
+const $ = id => document.getElementById(id);
+let screen_ = "chat", cur = null;
+
+const fit = () => document.querySelectorAll(".shot").forEach(s => { s.firstElementChild.style.transform = `scale(${s.clientWidth / 1120})`; });
+function draw() {
+  document.querySelectorAll("#screens button").forEach(b => b.setAttribute("aria-pressed", b.dataset.s === screen_));
+  $("all").hidden = !!cur; $("one").hidden = $("back").hidden = !cur;
+  if (cur) {
+    $("stage").innerHTML = app(cur);
+    $("sw").innerHTML = T.map(t => `<button data-n="${t.n}" aria-pressed="${t === cur}" aria-label="${t.name}" title="${t.name}"><i style="background:${t.side}"></i><i style="background:${t.act}"></i><i style="background:${t.bg}"></i></button>`).join("");
+    $("about").innerHTML = `<b>${label(cur)}</b><br>${cur.d}`;
+    $("copy").textContent = "Copy my choice";
+  } else {
+    $("all").innerHTML = T.map(t => `<button class="card" data-n="${t.n}" aria-label="Open ${t.name}"><span class="shot" aria-hidden="true">${app(t)}</span><span class="cap"><b>${label(t)}</b><span>${t.d}</span></span></button>`).join("");
+    fit();
+  }
+}
+const label = t => t.n === "0" ? t.name : `${t.n}. ${t.name}`;
+const read = () => { cur = T.find(t => t.n === location.hash.slice(1)) || null; draw(); };
+const go = n => { location.hash = n; };
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.s) { screen_ = b.dataset.s; draw(); }
+  else if (b.dataset.n) { const inBar = b.closest("#sw"); go(b.dataset.n); if (inBar) setTimeout(() => document.querySelector(`#sw [data-n="${b.dataset.n}"]`)?.focus(), 30); }
+  else if (b.id === "back") go("");
+});
+$("copy").onclick = async () => {
+  const msg = cur.n === "0" ? "Keep the current theme" : `Apply theme ${label(cur)} from docs/theme-picker.html`;
+  try { await navigator.clipboard.writeText(msg); $("copy").textContent = "Copied, paste it in chat"; }
+  catch { prompt("Copy this and paste it in chat:", msg); }
+};
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^[0-7]$/.test(e.key)) go(e.key); else if (e.key === "Escape") go("");
+});
+addEventListener("resize", fit);
+addEventListener("hashchange", read);
+read();
+}
+</script>
+</body>
+</html>

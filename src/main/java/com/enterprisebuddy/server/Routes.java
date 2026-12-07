@@ -125,7 +125,6 @@ final class Routes {
             case "/api/linkedin/bootstrap": return Views.linkedin(bid);
             case "/api/linkedin/posts": return D.of("posts", Views.linkedinPosts(bid));
             case "/api/recruiting": return Inbox.recruiting(bid);
-            case "/api/pins": return D.of("pins", Workspace.pins(bid));
             case "/api/instagram/feed": return Views.instagram(bid);
             case "/api/ingredients": return D.of("ingredients", Views.ingredients(bid));
             case "/api/map-layers": return Views.mapLayers(q.s("business_id", Workspace.ALL));
@@ -299,7 +298,6 @@ final class Routes {
             case "/api/recruiting/scan": return D.of("new", Inbox.scan());
             case "/api/recruiting/draft": return result(Assistant.recruitDraft(body.s("job_id"), body.s("handle")), 404);
             case "/api/recruiting/contact": return Inbox.contactCandidate(body.s("job_id"), body.s("handle"), body.s("text"), bid);
-            case "/api/pins": return Workspace.addPin(body);
             case "/api/ingredients/set": return Views.setIngredient(bid, body);
             case "/api/tasks": return Tasks.upsert(bid, body);
             case "/api/daily/regenerate":
@@ -422,10 +420,6 @@ final class Routes {
                 case "goal" -> found(Workspace.setGoal(id, body.s("goal")), "business");
                 default -> Workspace.removeBusiness(id) ? D.of("ok", true) : error(400, "This business can't be deleted.");
             };
-        }
-        if ((m = at("/api/pins/(N\\w+)/(note|delete)", path)) != null) {
-            Workspace.editPin(m.group(1), body.get("note") == null ? null : body.s("note"), m.group(2).equals("delete"));
-            return D.of("ok", true);
         }
         if ((m = at("/api/posts/([\\w-]+)/publish-now", path)) != null) return Automations.publishNow(m.group(1));
         if ((m = at("/api/tasks/(K\\w+)/delete", path)) != null) {

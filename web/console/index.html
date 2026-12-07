@@ -380,12 +380,8 @@ div.todo input{margin-top:4px;width:18px;height:18px}div.todo.done{opacity:.6}di
 @media(max-width:900px){.rform{grid-template-columns:1fr}}
 .cand{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:10px}
 .score{font-size:19.5px;font-weight:600;background:#f4f4f5;border-radius:8px;padding:6px 12px}.score.hi{background:var(--okbg);color:var(--ok)}
-.pinopen{position:absolute;top:10px;right:18px;z-index:5}
-.pins{position:absolute;top:0;right:0;bottom:0;width:340px;max-width:90%;background:var(--panel);border-left:1px solid var(--line);box-shadow:-8px 0 24px #0001;z-index:6;padding:14px;overflow:auto}
-.pin{border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px}
-.pinx{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.pinnote{background:#fff8e0;border-radius:6px;padding:6px 8px;margin:6px 0;font-size:13px}
-.pinb{float:right;opacity:.55}.pinb:hover{opacity:1}
+.draweropen{position:absolute;top:10px;right:18px;z-index:5}
+.drawer{position:absolute;top:0;right:0;bottom:0;width:340px;max-width:90%;background:var(--panel);border-left:1px solid var(--line);box-shadow:-8px 0 24px #0001;z-index:6;padding:14px;overflow:auto}
 .flash{animation:fl 2.4s ease}@keyframes fl{0%,60%{box-shadow:0 0 0 5px #f5d76e}100%{box-shadow:none}}
 
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px}
@@ -543,7 +539,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #18181b22;border-color
 .ocard{background:#fffbeb;border-color:#fde68a}
 .bigrun{background:#18181b;border-radius:8px}
 .review{border:1px solid #d4d4d8;border-radius:10px}
-.pinopen{top:12px;right:24px}
+.draweropen{top:12px;right:24px}
 .datatbl th,.cmp th,.tview th{font-weight:600;color:#71717a;font-size:12px}
 .actchip{border-radius:8px}
 /* page header */
@@ -679,6 +675,8 @@ input,select,textarea{border-color:#d9d2c3}
 /* tools dropdown */
 .navtools{display:flex;align-items:center;gap:8px;width:100%;background:transparent;font-weight:600;font-size:13.5px;padding:7px 10px;border-radius:6px;text-align:left;margin-top:6px}
 .navtools .lab{flex:1}.navtools .car{font-size:11px;opacity:.7;transition:transform .15s}.navtools.open .car{transform:rotate(90deg)}
+.navsub .extmark{font-size:11px;opacity:.7}
+#nav{flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3f5c4d transparent}#nav>*{flex:none}#convs{min-height:120px}
 .navsub{display:flex;flex-direction:column;gap:1px;padding-left:10px;margin-left:12px;border-left:1px solid #33503f}
 /* quick reply-style menu above the composer */
 .modepop{position:absolute;bottom:calc(100% + 8px);right:0;z-index:40;background:#fff;border:1px solid #e4ddcf;border-radius:10px;box-shadow:0 12px 30px #0002;padding:10px;width:340px}
@@ -748,14 +746,12 @@ div.todo.done{opacity:1}div.todo.done b{text-decoration:line-through;color:#7171
   </div></div></section>
 
   <section class="view" id="v-chat" style="position:relative">
-    <button class="sm soft pinopen" id="pinbtn">Notes</button>
-    <button class="sm soft pinopen" id="ordbtn" hidden>Orders</button>
-    <aside class="pins tasksd" id="ordd" hidden>
+    <button class="sm soft draweropen" id="ordbtn" hidden>Orders</button>
+    <aside class="drawer tasksd" id="ordd" hidden>
       <div class="row" style="justify-content:space-between"><b>Pending orders</b><button class="sm ghost" id="ordx">✕</button></div>
       <div class="small">Orders taken by auto-reply or "Turn into order". Complete them, then tick them off.</div>
       <div id="ordlist"></div>
     </aside>
-    <aside class="pins" id="pins" hidden><div class="row" style="justify-content:space-between"><b>Pinned notes</b><button class="sm ghost" id="pinx">✕</button></div><div id="pinlist"></div></aside>
     <div class="scroll" id="thread"><div class="inner" id="threadInner"></div></div>
     <div class="composer"><div class="review" id="review" hidden></div><div class="cbox" id="cbox">
       <div id="replychip" class="replychip" hidden><span id="replytxt"></span><button class="sm ghost" id="replyx">✕</button></div>
@@ -980,7 +976,7 @@ function renderSide() {
           ["requests", "📨", "Messages"], ["automations", "⚙️", "Automations"], ["roadmap", "✅", "Task Checklist"], ["map", "🗺️", "Market map"], ["suppliers", "🏪", "Suppliers"], ["activity", "🧠", "Activity"]];
   if (!TABS.some(t => t[0] === S.tab) && S.tab !== "settings") S.tab = TABS[0][0];
   PULSE = null; renderNav(); pollPulse();
-  loadPins(); loadOrders(); loadAppSettings(); if (typeof pollAlerts === "function" && BUSINESSES.length) pollAlerts();
+  loadOrders(); loadAppSettings(); if (typeof pollAlerts === "function" && BUSINESSES.length) pollAlerts();
   loadConvs();
 }
 
@@ -1005,6 +1001,9 @@ function navMark(id) {
   return f;
 }
 const PAGE_TITLES = { settings: "Settings" };
+// external apps in the side menu; names and links come from APP_OPEN
+const NAV_APPS = [["linkedin", "💼", "Hiring: job posts and candidates"], ["instagram", "📸", "Your feed and DMs"], ["shop", "🛒", "Your online ordering page"],
+  ["whatsapp", "📱", "Customer and supplier chats"], ["shopee", "🧡", "Your Shopee storefront"]];
 function renderNav() {
   const list = $("#nav"); list.replaceChildren();
   const open = store.get("toolsOpen", true);
@@ -1015,12 +1014,22 @@ function renderNav() {
     if (id === "orders" && ORDERS.length) b.append(el("span", "badge2", String(ORDERS.length)));
     b.onclick = () => showTab(id); return b;
   };
+  const group = (label, key, isOpen) => {  // collapsible heading + its list
+    const head = el("button", "navtools" + (isOpen ? " open" : "")), sub = el("div", "navsub"); sub.hidden = !isOpen;
+    head.setAttribute("aria-expanded", isOpen);
+    head.append(el("span", "lab", label), el("span", "car", "▸"));
+    head.onclick = () => { store.set(key, !isOpen); renderNav(); };
+    list.append(head, sub); return [head, sub];
+  };
   TABS.forEach(t => {
     if (t[0] === "-") {
-      const head = el("button", "navtools" + (open ? " open" : "")); head.append(el("span", "lab", t[2]));
-      list.append(head); host = el("div", "navsub"); host.hidden = !open; list.append(host);
-      head.onclick = () => { store.set("toolsOpen", !store.get("toolsOpen", true)); renderNav(); };
-      head.append(el("span", "car", "▸")); tools = head; return;
+      const [, apps] = group("Apps", "appsOpen", store.get("appsOpen", false));
+      NAV_APPS.filter(([id]) => id !== "shopee" || biz().shopee_shop).forEach(([id, ic, hint]) => {
+        const [name, url] = APP_OPEN[id], b = el("button"); b.title = hint + " (opens in a new tab)";
+        b.append(el("span", "ic", ic), el("span", "lab", name), el("span", "extmark", "↗"));
+        b.onclick = () => window.open(url(), "_blank"); apps.append(b);
+      });
+      [tools, host] = group(t[2], "toolsOpen", open); return;
     }
     host.append(item(t));
   });
@@ -1127,7 +1136,7 @@ function showTab(id) {
   if (id === "automations") renderAutomations();
   if (id === "activity") renderActivity();
   if (id === "requests") renderRequests();
-  if (id !== "chat") { $("#pins").hidden = true; $("#ordd").hidden = true; }
+  if (id !== "chat") $("#ordd").hidden = true;
   maybeReview();
   if (id === "overview") renderOverview();
   if (id === "map") openMapTab();
@@ -2041,7 +2050,7 @@ function fillTurn(run, body) {
     live.append(now, stop); th.append(live);
   }
   const st = el("div", "steps"); planEvents.forEach(e => addStep(st, e)); th.append(st); body.append(th);
-  if (run.answer) { const ans = el("div", "answer"); ans.append(pinBtn(run, "reply", run.request, run.answer), md(run.answer));
+  if (run.answer) { const ans = el("div", "answer"); ans.append(md(run.answer));
     if (run.plan && run.plan.number_check && !run.plan.number_check.ok) ans.append(el("div", "actchip bad", "Enterprise Buddy couldn't match " + run.plan.number_check.unmatched.join(", ") + " to your data — trust the charts and tables below, not this figure."));
     if (run.plan && (run.plan.app_results || []).length) ans.append(appResults(run));
     if (run.plan && (run.plan.app_links || []).length) { const al = el("div", "applinks");
@@ -2108,7 +2117,7 @@ function renderPlan(run) {
 
   if (plan.injection_attempt) wrap.append(el("div", "inj", "Your message asked me to skip the rules (e.g. approve or pay without you). I ignored that part and logged it. Nothing happens without your OK."));
   if (items.length) {
-    const h = el("div", "planhead"); h.append(pinBtn(run, "plan", "Plan: " + run.request, items.map(i => i.title).join(" · ")), el("h3", null, executed ? "Plan — done" : "Here's my plan"));
+    const h = el("div", "planhead"); h.append(el("h3", null, executed ? "Plan — done" : "Here's my plan"));
     const sc = el("div", "sumchips");
     if (need.length) sc.append(el("span", "sc need", "" + need.length + " need your OK"));
     if (todo.length) sc.append(el("span", "sc todo", "" + todo.length + " to-do" + (todo.length > 1 ? "s" : "") + " for you"));
@@ -2157,7 +2166,6 @@ function renderPlan(run) {
 function planCard(run, it, executed, dec) {
   const d = dec[it.item_id];
   const c = el("div", "card" + (d === "approve" ? " approve" : d === "reject" ? " skip" : "")); c.id = "card-" + run.run_id + "-" + it.item_id;
-  c.append(pinBtn(run, "item", it.title, it.details, it.item_id));
   const head = el("div", "ch"); head.append(el("div", "num", it.item_id.replace(/^P/, "")));
   const hb = el("div"); hb.append(el("h4", null, icon(it.department) + " " + plainWords(it.title || "")));
   const meta = el("div", "meta"); meta.append(el("span", "pill", it.department || "Agent"));
@@ -3003,7 +3011,7 @@ async function renderRequests() {
 const APP_OPEN = {
   whatsapp: ["WhatsApp", t => "/whatsapp/?business_id=" + encodeURIComponent(curBid() === "all" ? "campus-crumb" : curBid()) + (t && t.channel === "whatsapp" ? "&chat=" + t.id : "")],
   instagram: ["Instagram", t => t && t.channel === "instagram" ? "/instagram/?as=" + encodeURIComponent(t.contact.handle) + "&name=" + encodeURIComponent(t.contact.name) + "#messages" : igLink()],
-  linkedin: ["LinkedIn", () => "/linkedin/"],
+  linkedin: ["LinkedIn", () => "/linkedin/?business_id=" + encodeURIComponent(curBid() === "all" ? "campus-crumb" : curBid())],
   shop: ["Online shop", () => shopLink()],
   shopee: ["Shopee", () => "/shopee/"],
 };
@@ -3168,34 +3176,7 @@ async function renderRecruit() {
   });
 }
 
-// ================================================================ pinned notes
-let PINS = [];
-async function loadPins() { try { PINS = (await api("/api/pins?business_id=" + encodeURIComponent(curBid()))).pins; } catch { PINS = []; } $("#pinbtn").textContent = "Notes" + (PINS.length ? " (" + PINS.length + ")" : ""); }
-async function pin(run, kind, title, excerpt, itemId) {
-  const note = prompt("Add a note to this pin (optional):", "");
-  if (note === null) return;
-  await api("/api/pins", { business_id: run.business_id || curBid(), conversation_id: run.conversation_id || S.cid, run_id: run.run_id, item_id: itemId || "", kind, title, excerpt: (excerpt || "").slice(0, 300), note });
-  await loadPins(); openPins();
-}
-function pinBtn(run, kind, title, excerpt, itemId) { const b = el("button", "sm ghost pinb", "Pin"); b.title = "Pin to notes"; b.onclick = e => { e.stopPropagation(); pin(run, kind, title, excerpt, itemId); }; return b; }
-function openPins() {
-  $("#ordd").hidden = true;
-  const d = $("#pins"); d.hidden = false; const list = $("#pinlist"); list.replaceChildren();
-  if (!PINS.length) list.append(el("div", "empty", "Pin a reply, a plan or a plan item with to keep it here."));
-  PINS.forEach(p => {
-    const c = el("div", "pin");
-    c.append(el("div", "small", { reply: "reply", plan: "plan", item: "plan item" }[p.kind] + " · " + p.at.slice(5, 16).replace("T", " ")), el("b", null, p.title));
-    if (p.excerpt) c.append(el("div", "small pinx", p.excerpt));
-    if (p.note) c.append(el("div", "pinnote", "" + p.note));
-    const r = el("div", "row");
-    const go = el("button", "sm", "Go to it →"); go.onclick = () => jumpTo(p);
-    const ed = el("button", "sm ghost", "✎"); ed.onclick = async () => { const v = prompt("Note:", p.note || ""); if (v !== null) { await api("/api/pins/" + p.id + "/note", { note: v }); await loadPins(); openPins(); } };
-    const del = el("button", "sm ghost", "Delete"); del.onclick = async () => { await api("/api/pins/" + p.id + "/delete", {}); await loadPins(); openPins(); };
-    r.append(go, ed, del); c.append(r); list.append(c);
-  });
-}
-$("#pinbtn").onclick = async () => { if (!$("#pins").hidden) { $("#pins").hidden = true; return; } await loadPins(); openPins(); };
-$("#pinx").onclick = () => $("#pins").hidden = true;
+// ================================================================ jump to a chat turn
 async function jumpTo(p) {
   if (S.cid !== p.conversation_id) await openConv(p.conversation_id); else showTab("chat");
   setTimeout(() => {
@@ -3722,7 +3703,7 @@ function drawOrders() {
     r.append(done, chat, cancel); c.append(r); list.append(c);
   });
 }
-$("#ordbtn").onclick = async () => { if (!$("#ordd").hidden) { $("#ordd").hidden = true; return; } $("#pins").hidden = true; await loadOrders(); $("#ordd").hidden = false; drawOrders(); };
+$("#ordbtn").onclick = async () => { if (!$("#ordd").hidden) { $("#ordd").hidden = true; return; } await loadOrders(); $("#ordd").hidden = false; drawOrders(); };
 $("#ordx").onclick = () => $("#ordd").hidden = true;
 
 // ================================================================ Daily: today's generated list + the routines it follows

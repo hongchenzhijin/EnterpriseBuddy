@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 
 import static com.enterprisebuddy.util.Py.cut;
 
-/** Businesses, saved conversations, to-dos, checkpoints, pins and the roadmap (JSON files in data/workspace). */
+/** Businesses, saved conversations, to-dos, checkpoints and the roadmap (JSON files in data/workspace). */
 public final class Workspace {
     private Workspace() {}
 
@@ -237,7 +237,7 @@ public final class Workspace {
         });
     }
 
-    // ------------------------------------------------------------ checkpoints and pins
+    // ------------------------------------------------------------ checkpoints
     public static List<D> checkpoints(String bid) {
         List<D> rows = of("checkpoints.json", bid);
         rows.sort(Comparator.comparing((D c) -> c.s("at")).reversed());
@@ -253,28 +253,6 @@ public final class Workspace {
 
     public static void deleteCheckpoint(String id) {
         rows("checkpoints.json", rows -> rows.removeIf(c -> c.s("id").equals(id)));
-    }
-
-    public static List<D> pins(String bid) {
-        List<D> rows = of("pins.json", bid);
-        java.util.Collections.reverse(rows);
-        return rows;
-    }
-
-    public static D addPin(D p) {
-        D pin = D.of("id", "N" + Py.hex(6), "at", Py.iso());
-        for (String k : List.of("business_id", "conversation_id", "run_id", "item_id", "kind", "title", "excerpt", "note")) pin.put(k, cut(p.s(k), 600));
-        rows("pins.json", rows -> rows.add(pin));
-        return pin;
-    }
-
-    public static void editPin(String id, String note, boolean delete) {
-        rows("pins.json", rows -> {
-            if (delete) rows.removeIf(p -> p.s("id").equals(id));
-            D p = byId(rows, id);
-            if (p != null) p.put("note", cut(note, 600));
-            return null;
-        });
     }
 
     // ------------------------------------------------------------ roadmap

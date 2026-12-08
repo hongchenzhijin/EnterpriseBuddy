@@ -850,6 +850,26 @@ div.todo.done{opacity:1}div.todo.done b{text-decoration:line-through;color:var(-
 @keyframes dpaw{0%,100%{transform:none}18%,46%,74%{transform:rotate(128deg)}32%,60%,84%{transform:rotate(98deg)}}
 @keyframes dpawh{0%,100%{transform:none}18%,84%{transform:rotate(7deg)}}
 @media (prefers-reduced-motion:reduce){.petart *{animation:none !important}.tourspot,.tourcard{transition:none}}
+/* spacing: text, forms, tables and buttons never touch each other */
+.ph .acts{align-items:center}.tbl .nw,.datatbl .nw{white-space:nowrap}
+.cols2{grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));margin-bottom:14px}.cols2>.vcard{margin-bottom:0}
+.fgrid{align-items:start}.fgrid label,.saleform label{min-width:0}.fgrid label>input:not([type=checkbox]):not([type=radio]),.fgrid label>select,.saleform label>input,.saleform label>select{width:100%;min-width:0}.fgrid input:not([type=checkbox]):not([type=radio]),.fgrid select,.saleform input,.saleform select{height:38px}
+.small+.fgrid,h3+.fgrid,.small+.saleform,.fgrid+.small,.small+.tbl{margin-top:10px}.saleform{margin-bottom:12px}
+#custbox>.small{margin-bottom:10px}#sctrl{margin-top:10px}.scard>.row{margin-top:4px}#mstate:empty{display:none}
+.sptabs .badge2{margin-left:6px}.empty+.spsec{margin-top:10px}.spsec>.row+.row,.spsec>.row+.small{margin-top:8px}
+.srow>button{justify-self:end}
+/* narrow screens: the sidebar becomes a drawer behind the menu button, wide tables scroll inside their own box */
+#menubtn,.navscrim{display:none}
+@media (max-width:900px){
+  #menubtn{display:inline-flex}.top{position:relative}.alertbtn{position:static}.alertpop{right:12px;top:calc(100% + 4px);width:min(400px,calc(100vw - 24px))}
+  .side{position:fixed;inset:0 auto 0 0;width:min(280px,84vw);z-index:250;visibility:hidden;transform:translateX(-100%)}
+  .navopen .side{visibility:visible;transform:none}.navopen .navscrim{display:block;position:fixed;inset:0;z-index:240;background:#0007}
+  .setwrap{grid-template-columns:minmax(0,1fr)}.fgrid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.step>*,.guide>*{min-width:0}.conrow{grid-template-columns:minmax(0,1fr);gap:8px}.conrow .ca{justify-content:flex-start}.setnav button{width:auto}#ordpage .tbl td:nth-child(3){min-width:180px}
+  .guide{overflow-wrap:anywhere}.itemrow{grid-template-columns:minmax(0,1fr) 56px 76px auto}.itemrow input{min-width:0;width:100%}
+  .tbl{display:block;overflow-x:auto}.seg{max-width:100%;overflow-x:auto}.seg button{white-space:nowrap;flex:none}
+  .scroll>.inner{padding-bottom:110px}.srow>button{justify-self:start}.modepop{width:min(340px,calc(100vw - 32px))}.toasts{left:18px;margin-left:auto}
+  body:has(#v-requests.on) #pet{display:none}   /* it would sit on the reply box */
+}
 </style>
 </head>
 <body>
@@ -868,8 +888,10 @@ div.todo.done{opacity:1}div.todo.done b{text-decoration:line-through;color:var(-
   </div>
 </aside>
 
+<div class="navscrim"></div>
 <div class="main">
   <div class="top">
+    <button class="sm soft" id="menubtn" aria-label="Menu" aria-expanded="false">☰</button>
     <div class="who"><span id="wemoji" hidden></span><div><div class="ptitle" id="ptitle"></div><span id="wname" class="small"></span> <span id="wsub" hidden></span></div></div>
     <button class="sm soft" id="otchip" hidden></button>
     <span class="alertbtn"><button class="sm soft" id="alertbtn" onclick="openAlerts(event)">Alerts</button></span>
@@ -1305,8 +1327,12 @@ async function runSearch() {
   });
 }
 
+// narrow screens: the sidebar is a drawer
+function navOpen(on) { document.body.classList.toggle("navopen", on); $("#menubtn").setAttribute("aria-expanded", on); }
+$("#menubtn").onclick = () => navOpen(true); $(".navscrim").onclick = () => navOpen(false);
+addEventListener("keydown", e => { if (e.key === "Escape") navOpen(false); });
 function showTab(id) {
-  S.tab = id;
+  S.tab = id; navOpen(false);
   markSeen(id); renderNav();
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + id));
   if (id === "roadmap") renderRoadmap();
@@ -1507,7 +1533,7 @@ async function renderSettings() {
   }
   if (SET_CAT === "data") {
     if (single && b) {
-      const gd = group("Delete this business", "Permanently removes " + b.name + " and all of its chats from BizFlow. This cannot be undone.");
+      const gd = group("Delete this business", "Permanently removes " + b.name + " and all of its chats from Enterprise Buddy. This cannot be undone.");
       if (b.uses_sample_data) row(gd, "Not available", "The sample business (" + b.name + ") is needed for the demo and cannot be deleted.", el("span", "small", "Protected"));
       else { const del = el("button", "sm bad", "Delete " + b.name + "…"); del.onclick = () => deleteBusiness(b); row(gd, "Delete business", "You'll be asked to type the name to confirm.", del); }
     }
@@ -1536,6 +1562,7 @@ async function renderOrders(quiet) {
   kp("Waiting", String(pend.length), money(pend.reduce((a, o) => a + (+o.total || 0), 0))); kp("Completed", String(done.length), money(done.reduce((a, o) => a + (+o.total || 0), 0)));
   kp("From online shop", String(all.filter(o => o.channel === "shop").length)); kp("Added manually", String(all.filter(o => o.channel === "manual").length)); box.append(k);
   // add-order form
+  if (S.scope === "all") ORDPAGE.adding = false;   // orders belong to one business
   const form = el("div", "panel"); form.hidden = !ORDPAGE.adding;
   form.append(el("h3", null, "New order"), el("div", "small", "Taken by phone, in person or anywhere else. Prices fill in from your shop menu."));
   const g = el("div", "fgrid"); const fld = (lab, inp, wide) => { const x = el("label", wide ? "wide" : null, lab); x.append(inp); g.append(x); return inp; };
@@ -1586,15 +1613,42 @@ async function renderOrders(quiet) {
 
 // ---------------- Money Flow: every ringgit in and out
 let MONEY = { filter: "all", adding: null };
+const moneySource = s => s.replace("feed:bank", "online banking").replace("feed:tng", "Touch 'n Go");
+// The whole ledger as a plain A4 report, printed from a hidden frame so the app's theme and layout stay out of it.
+function printMoney(d, name) {
+  const old = $("#moneyprint"); if (old) old.remove();
+  const f = el("iframe"); f.id = "moneyprint"; f.title = "Money Flow report"; f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.append(f);
+  const doc = f.contentDocument, css = el("style", null, `@page{size:A4;margin:14mm}
+    body{margin:0;font:11px/1.45 "Segoe UI",Arial,sans-serif;color:#111}h1{font-size:20px;margin:0}h2{font-size:13px;margin:18px 0 4px;break-after:avoid}.sub{color:#555}
+    table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:4px 8px 4px 0;border-bottom:1px solid #ccc;overflow-wrap:anywhere}th{border-bottom-color:#111}
+    tr{break-inside:avoid}.r{text-align:right;padding-right:0;white-space:nowrap}.nw{white-space:nowrap}.net td{font-weight:700}`);
+  doc.title = "Money Flow report"; doc.head.append(css);
+  const table = (heads, rows) => { // the last column is always the amount
+    const t = el("table"), th = el("thead"), tb = el("tbody"), hr = el("tr"), cls = i => i === heads.length - 1 ? "r" : heads[i] === "Date" ? "nw" : null;
+    heads.forEach((h, i) => hr.append(el("th", cls(i), h))); th.append(hr);
+    rows.forEach(r => { const tr = el("tr"); r.forEach((v, i) => tr.append(el("td", cls(i), v))); tb.append(tr); });
+    t.append(th, tb); return t;
+  };
+  const put = (title, heads, rows) => doc.body.append(el("h2", null, title), rows.length ? table(heads, rows) : el("div", "sub", "Nothing recorded yet."));
+  const dates = d.entries.map(r => r.date).filter(Boolean).sort(), T = d.totals, many = d.business_id === "all";
+  doc.body.append(el("h1", null, "Money Flow report"), el("div", null, name),
+    el("div", "sub", (dates.length ? "Entries from " + dates[0] + " to " + dates[dates.length - 1] + " · " : "") + "Printed " + new Date().toLocaleString("en-MY", { dateStyle: "medium", timeStyle: "short" })));
+  put("Summary", ["", "Amount"], [["Money in", money(T.in)], ["Money out", money(T.out)], ["Net", money(T.net)]]); doc.querySelector("tbody tr:last-child").className = "net";
+  put("How customers pay you", ["Method", "Amount"], d.in_by_method.map(x => [x.method, money(x.amount)]));
+  put("Where the money goes", ["Category", "Amount"], d.out_by_category.map(x => [x.category, money(x.amount)]));
+  put("All entries (" + d.entries.length + ")", ["Date", ...(many ? ["Business"] : []), "Description", "Method", "Category", "Source", "Amount"],
+    d.entries.map(r => [r.date, ...(many ? [r.business] : []), [r.party, r.note].filter(Boolean).join(" · ") || "—", d.methods[r.method] || r.method, r.category, moneySource(r.source), (r.direction === "in" ? "+ " : "− ") + money(r.amount)]));
+  f.contentWindow.focus(); f.contentWindow.print();
+}
 async function renderMoney() {
   const box = $("#moneypage"), bid = curBid();
   const all = S.scope === "all";
   let d; try { d = await api("/api/money?business_id=" + encodeURIComponent(bid)); } catch (e) { box.replaceChildren(el("div", "err", e.message)); return; }
   box.replaceChildren();
   const ph = el("div", "ph"), l = el("div"); l.append(el("h2", null, "Money Flow"), el("div", "small", "Money received (online banking, Touch 'n Go, cash, completed orders) and money spent (ingredients, supplier orders, expenses)."));
-  const acts = el("div", "acts"), bin = el("button", "sm", "Money in"), bout = el("button", "sm soft", "Money out"), sale = el("button", "sm soft", "Record a sale");
-  sale.onclick = () => recordSaleDialog(); if (!all) acts.append(bin, bout, sale); else acts.append(el("span", "small", "All businesses combined — pick one in the sidebar to add entries."));
-  ph.append(l, acts); box.append(ph);
+  const acts = el("div", "acts"), bin = el("button", "sm", "Money in"), bout = el("button", "sm soft", "Money out"), sale = el("button", "sm soft", "Record a sale"), prt = el("button", "sm soft", "Print report");
+  prt.onclick = () => printMoney(d, all ? "All businesses" : (biz() || {}).name || ""); sale.onclick = () => recordSaleDialog(); if (!all) acts.append(bin, bout, sale); else acts.append(el("span", "small", "All businesses combined — pick one in the sidebar to add entries."));
+  acts.append(prt); ph.append(l, acts); box.append(ph);
   const T = d.totals, k = el("div", "kgrid"); const kp = (lab, v, sub, cls) => { const c = el("div", "k " + (cls || "")); c.append(el("div", "l", lab), el("div", "v", v), el("div", "s", sub || "")); k.append(c); };
   kp("Money in", money(T.in), d.in_by_method.map(x => x.method.split(" (")[0]).slice(0, 3).join(", "), "pos"); kp("Money out", money(T.out), (d.out_by_category[0] || {}).category ? "most on " + d.out_by_category[0].category : "", "neg");
   kp("Net", money(T.net), T.net >= 0 ? "kept" : "spent more than received", T.net >= 0 ? "pos" : "neg");
@@ -1602,9 +1656,11 @@ async function renderMoney() {
   // payment feeds
   const off = Object.entries(d.feeds).filter(([, on]) => !on).map(([id]) => id);
   if (off.length) { const p = el("div", "panel"); p.append(el("div", "small", "Connect " + off.map(x => x === "bank" ? "online banking" : "Touch 'n Go eWallet").join(" and ") + " to pull in payments automatically (simulated feed)."));
-    off.forEach(id => { const bt = el("button", "sm soft", "Connect " + (id === "bank" ? "online banking" : "Touch 'n Go")); bt.onclick = async () => { await api("/api/connections", { business_id: bid, app: id, connected: true, handle: "" }); renderMoney(); }; p.append(bt); });
-    p.querySelectorAll("button").forEach(x => x.style.marginTop = "8px"); box.append(p); }
+    const fr = el("div", "row"); fr.style.marginTop = "10px";
+    off.forEach(id => { const bt = el("button", "sm soft", "Connect " + (id === "bank" ? "online banking" : "Touch 'n Go")); bt.onclick = async () => { await api("/api/connections", { business_id: bid, app: id, connected: true, handle: "" }); renderMoney(); }; fr.append(bt); });
+    p.append(fr); box.append(p); }
   // add form
+  if (all) MONEY.adding = null;   // entries belong to one business
   const form = el("div", "panel"); form.hidden = !MONEY.adding;
   const draw = dir => {
     form.replaceChildren(el("h3", null, dir === "in" ? "Money in" : "Money out"), el("div", "small", dir === "in" ? "A payment you received — e.g. a DuitNow transfer or Touch 'n Go payment for an order." : "Something you paid for — e.g. ingredients from the market. Add the ingredient and amount to top up Inventory too."));
@@ -1638,9 +1694,9 @@ async function renderMoney() {
   const t = el("table", "tbl"); t.style.marginTop = "12px"; const hr = el("tr"); ["Date", "Description", "Method", "Category", "Source", "Amount", ""].forEach(x => hr.append(el("th", x === "Amount" ? "r" : null, x))); t.append(hr);
   rows.slice(0, 200).forEach(r => {
     const tr = el("tr"), desc = el("td"); if (all) desc.append(el("div", "bizlbl", r.business)); desc.append(el("div", null, r.party || r.note || "—")); if (r.party && r.note) desc.append(el("div", "small", r.note));
-    tr.append(el("td", null, r.date), desc, el("td", null, d.methods[r.method] || r.method), el("td", null, r.category), el("td"), el("td", "r " + (r.direction === "in" ? "amt-in" : "amt-out"), (r.direction === "in" ? "+ " : "− ") + money(r.amount)));
-    tr.children[4].append(el("span", "tag2" + (r.source.startsWith("feed") ? " blue" : ""), r.source.replace("feed:bank", "online banking").replace("feed:tng", "Touch 'n Go")));
-    const td = el("td"); if (r.source === "manual" || r.source.startsWith("feed")) { const x = el("button", "sm ghost", "Delete"); x.onclick = async () => { if (!confirm("Delete this entry?")) return; await api("/api/money/" + r.id + "/delete", {}); renderMoney(); }; td.append(x); }
+    tr.append(el("td", "nw", r.date), desc, el("td", null, d.methods[r.method] || r.method), el("td", null, r.category), el("td"), el("td", "r " + (r.direction === "in" ? "amt-in" : "amt-out"), (r.direction === "in" ? "+ " : "− ") + money(r.amount)));
+    tr.children[4].append(el("span", "tag2" + (r.source.startsWith("feed") ? " blue" : ""), moneySource(r.source)));
+    const td = el("td"); if (["manual", "auto-reorder"].includes(r.source) || r.source.startsWith("feed")) { const x = el("button", "sm ghost", "Delete"); x.onclick = async () => { if (!confirm("Delete this entry?")) return; await api("/api/money/" + r.id + "/delete", {}); renderMoney(); }; td.append(x); }
     tr.append(td); t.append(tr);
   });
   box.append(rows.length ? t : el("div", "empty", "No entries."));
@@ -1840,7 +1896,7 @@ async function autopostCard() {
   // coming up: the content plan — every planned post can be aborted before it goes out
   const plan = (a.plan || []).filter(p => p.status !== "posted" || p.posted_at);
   const cu = el("div"); cu.style.marginTop = "14px";
-  cu.append(el("h3", null, "Coming up"), el("div", "small", "BizFlow plans these posts and writes each caption when it is due. New menu items, price changes and events add a post automatically, 30 minutes ahead. Images are generated by an image API if one is set up, otherwise a branded poster is used."));
+  cu.append(el("h3", null, "Coming up"), el("div", "small", "Enterprise Buddy plans these posts and writes each caption when it is due. New menu items, price changes and events add a post automatically, 30 minutes ahead. Images are generated by an image API if one is set up, otherwise a branded poster is used."));
   if (!plan.length) cu.append(el("div", "empty", a.enabled ? "Planning the next posts…" : "Auto-posting is off."));
   plan.sort((x, y) => x.at.localeCompare(y.at)).forEach(p => {
     const r = el("div", "slotrow " + p.status), when = new Date(p.at);
@@ -1857,7 +1913,7 @@ async function autopostCard() {
   c.append(cu);
   // events: announce them automatically
   const evbox = el("div"); evbox.style.marginTop = "14px";
-  evbox.append(el("h3", null, "Events"), el("div", "small", "Add a sale, opening day or stall event — BizFlow posts an announcement and a reminder the day before."));
+  evbox.append(el("h3", null, "Events"), el("div", "small", "Add a sale, opening day or stall event — Enterprise Buddy posts an announcement and a reminder the day before."));
   const g2 = el("div", "fgrid"); g2.style.marginTop = "8px"; const f2 = (lab, inp) => { const x = el("label", null, lab); x.append(inp); g2.append(x); return inp; };
   const et = f2("Event", el("input")), ed = f2("Date", el("input")), etm = f2("Time", el("input")), en = f2("Details (optional)", el("input"));
   et.placeholder = "e.g. Grand opening weekend"; ed.type = "date"; etm.type = "time"; en.placeholder = "e.g. free drink with every set";
@@ -1927,7 +1983,7 @@ function dataView(d) {   // d = a Enterprise Buddy dataset; numbers come from th
   else if (d.chart === "hbar" && d.x && d.y) hbars(c, rows.map(r => ({ label: String(r[d.x]), value: +r[d.y] || 0, text: fmt(+r[d.y] || 0, d.y) + (d.unit && !isMoney ? " " + d.unit : ""), tip: tip(r) })));
   if (d.chart === "table" || !d.x || !d.y) {
     const w = el("div", "tblwrap"), t = el("table", "datatbl"), h = el("tr"); d.columns.forEach(x => h.append(el("th", null, x[1]))); t.append(h);
-    rows.forEach(r => { const tr = el("tr"); d.columns.forEach(x => tr.append(el("td", null, x[0] === "rating" ? "★".repeat(r[x[0]]) : fmt(r[x[0]], x[0])))); t.append(tr); });
+    rows.forEach(r => { const tr = el("tr"); d.columns.forEach(x => tr.append(el("td", /^\d{4}-\d\d-\d\d/.test(r[x[0]]) ? "nw" : null, x[0] === "rating" ? "★".repeat(r[x[0]]) : fmt(r[x[0]], x[0])))); t.append(tr); });
     w.append(t); c.append(w);
   } else c.append(tableView(d.columns.map(x => [x[0], x[1], v => fmt(v, x[0])]), rows));
   c.append(el("div", "asof", "From your Enterprise Buddy data · " + String(d.as_of || "").slice(0, 16).replace("T", " ")));
@@ -2409,7 +2465,7 @@ const BUY_RE = /\b(buy|shop|purchase|ingredient|supplier|stock up|order from|who
 function supplierBtn(run, it) {
   if (!(it.category === "stock" || BUY_RE.test((it.title || "") + " " + (it.details || "")))) return null;
   const w = el("div", "cardacts"), b = el("button", "sm soft", "Find & add suppliers");
-  b.title = "BizFlow searches real sellers for the items in this step, compares prices and saves them to Inventory and Suppliers";
+  b.title = "Enterprise Buddy searches real sellers for the items in this step, compares prices and saves them to Inventory and Suppliers";
   b.onclick = () => {
     const area = (biz() || {}).area || "my area";
     const text = "Find suppliers for the step \"" + it.title + "\": " + String(it.details || "").replace(/\s+/g, " ").slice(0, 500) +
@@ -2980,7 +3036,7 @@ function renderReorder() {
     rules.forEach(i => { const tr = el("tr"); tr.append(el("td", null, i.material), el("td", null, trigShort(i.rule.trigger)), el("td", null, (i.stock.qty ?? "?") + " " + (i.stock.unit || "")));
       const td = el("td"); const e = el("button", "sm ghost", "Edit"); e.onclick = () => editRule(i.rule); td.append(e); tr.append(td); t.append(tr); });
     if (rules.length) box.append(t);
-    const go = el("button", "sm soft", "Open Inventory"); go.onclick = () => showTab("inventory"); box.append(el("div", "row"), go);
+    const go = el("button", "sm soft", "Open Inventory"); go.onclick = () => showTab("inventory"); const gr = el("div", "row"); gr.style.marginTop = "10px"; gr.append(go); box.append(gr);
   }
   // 3. messages + history, folded away
   const msgs = AUTO.outbox;
@@ -3021,9 +3077,9 @@ function orderCard(o) {
   det.append(el("div", "small", "Message to supplier:"), el("div", "msg", o.supplier_message));
   c.append(det);
   const acts = el("div", "row"); acts.style.marginTop = "10px";
-  const ok = el("button", null, "✓ Approve & pay"); ok.onclick = async () => { if (!confirm("Approve MYR " + o.total_myr + " to " + o.supplier + "?\n(Simulated — you pay the supplier yourself.)")) return; await api("/api/automations/decide", { order_id: o.id, approve: true }); renderAutomations(); };
+  const ok = el("button", null, "✓ Approve & pay"); ok.onclick = async () => { if (!confirm("Approve MYR " + o.total_myr + " to " + o.supplier + "?\n(Simulated — you pay the supplier yourself.)")) return; await api("/api/automations/decide", { order_id: o.id, approve: true }); rerenderIng(); };
   const wa = AUTO.outbox.find(m => m.order_id === o.id && m.link);
-  const no = el("button", "bad", "✕ Not now"); no.onclick = async () => { await api("/api/automations/decide", { order_id: o.id, approve: false }); renderAutomations(); };
+  const no = el("button", "bad", "✕ Not now"); no.onclick = async () => { await api("/api/automations/decide", { order_id: o.id, approve: false }); rerenderIng(); };
   acts.append(ok);
   if (wa) { const sb = el("button", "sm soft", wa.status && wa.status.startsWith("sent") ? "Sent on WhatsApp — open chat" : "Send order to supplier (WhatsApp)"); sb.onclick = () => sendSupplier(wa); acts.append(sb); }
   acts.append(no);
@@ -4067,11 +4123,12 @@ function drawPet() {
   placePet();
 }
 function placePet() {   // sits on the line above Settings, between the sidebar and the page; a dragged pet stays where it was put
-  PET_SIZE = innerWidth < 760 || innerHeight < 600 ? 88 : 176; petBox.style.width = petBox.style.height = PET_SIZE + "px";
+  PET_SIZE = innerWidth <= 900 || innerHeight < 600 ? 88 : 176; petBox.style.width = petBox.style.height = PET_SIZE + "px";
   const foot = $(".sidefoot"), ch = $(".composer").getBoundingClientRect().height;
   if (ch && ch < 300 && $("#review").hidden) foot.style.minHeight = ch + "px";   // keeps that line level with the line above the message box
   const line = foot.getBoundingClientRect(), under = (PET.kind === "parrot" ? 11 : 8) / 120 * PET_SIZE;   // how far the drawing goes below the feet
-  const p = PET.spot || { r: innerWidth - $(".side").getBoundingClientRect().right - PET_SIZE / 2, b: innerHeight - line.top - under };
+  const narrow = getComputedStyle($("#menubtn")).display !== "none";   // no sidebar to sit on: bottom right, above the message box
+  const p = PET.spot || (narrow ? { r: 8, b: ch + 8 } : null) || { r: innerWidth - $(".side").getBoundingClientRect().right - PET_SIZE / 2, b: innerHeight - line.top - under };
   const r = Math.max(0, Math.min(p.r, innerWidth - PET_SIZE)), b = Math.max(0, Math.min(p.b, innerHeight - PET_SIZE));
   petBox.style.right = r + "px"; petBox.style.bottom = b + "px";
   petBox.classList.toggle("left", r + PET_SIZE / 2 > innerWidth / 2); petBox.classList.toggle("high", b > innerHeight / 2);
@@ -4210,7 +4267,7 @@ function startTour() {
   tourLock(true); drawPet(); tourStep(-1);
 }
 function endTour(chat) {
-  clearInterval(TOUR.timer); TOUR.root.remove(); store.set("toolsOpen", TOUR.toolsOpen); TOUR = null;
+  clearInterval(TOUR.timer); TOUR.root.remove(); navOpen(false); store.set("toolsOpen", TOUR.toolsOpen); TOUR = null;
   tourLock(false); renderNav(); $("#nav").scrollTop = 0; drawPet(); petTimer(20000);
   if (chat) newChat(); else if (S.tab === "pet") renderPet();
   if (PET.on) petAct(petBtn.firstChild);
@@ -4232,6 +4289,7 @@ function tourStep(i) {
     const body = el("div", "tourbody"), pic = el("div", "tourpet"), t = el("div"); pic.append(petArt(PET.kind)); t.append(el("h2", null, step.title), el("p", null, step.text)); t.id = "tourtext"; body.append(pic, t);
     card.replaceChildren(body, foot); go.setAttribute("aria-describedby", "tourtext"); petAct(pic.firstChild, Object.keys(PETS[PET.kind].acts)[i % 3]);
   }
+  navOpen(!!step && step.at.startsWith("#nav"));
   placeTour(); go.focus({ preventScroll: true });
 }
 function placeTour() {

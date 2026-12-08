@@ -2,9 +2,11 @@ package com.enterprisebuddy.server;
 
 import com.enterprisebuddy.console.Automations;
 import com.enterprisebuddy.console.Inbox;
+import com.enterprisebuddy.console.Money;
 import com.enterprisebuddy.console.Workspace;
 import com.enterprisebuddy.shopee.Sim;
 import com.enterprisebuddy.toolkit.Toolkit;
+import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Space;
 import org.junit.jupiter.api.Test;
@@ -57,6 +59,29 @@ class StateSyncTest {
             assertTrue(Disk.bytes(Disk.path("data/shopee/shopee.db")).length > 100_000);
             assertTrue(Sim.get("SELECT COUNT(*) n FROM orders").i("n") > 100);
             Sim.close();
+        });
+    }
+
+    @Test
+    void approvedReordersReachMoneyFlowAndInventory(@TempDir Path tmp) throws Exception {
+        space(tmp.resolve("ua"), false).run(() -> {
+            String bid = Workspace.addBusiness("Kuih Corner", "", "", "", "").s("id");
+            // pack size known: the count goes up, so the rule stops; unknown: it waits for the owner's next count
+            for (String pack : List.of("500 g", "pack")) {
+                String mat = "Flour " + pack;
+                Automations.setStock(bid, mat, D.of("qty", 1, "unit", "kg", "threshold", 2));
+                D rule = Automations.createRule(bid, mat, D.of("supplier", "Mydin", "source_url", "https://example.com", "unit_price", "2.50", "pack", pack), "");
+                Automations.updateRule(rule.s("id"), D.of("trigger", D.of("type", "low_stock")));
+                List<D> made = Automations.check(null);
+                assertEquals(1, made.size());
+                double before = Money.ledger(bid).d("totals").f("out");
+                assertEquals(0, Money.ledger(bid).ds("entries").stream().filter(r -> r.s("note").contains(mat)).count(), "nothing is spent before approval");
+                Automations.decide(made.get(0).s("id"), true);
+                boolean known = pack.equals("500 g");
+                assertEquals(known ? 15 : 2.5, Money.ledger(bid).d("totals").f("out") - before, 0.001);
+                assertEquals(known ? 4 : 1, Automations.stockOf(bid, mat).f("qty"), 0.001);
+                assertTrue(Automations.check(null).isEmpty(), "a paid order is not drafted again");
+            }
         });
     }
 

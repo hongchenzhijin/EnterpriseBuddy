@@ -66,6 +66,12 @@ public final class Money {
         return row;
     }
 
+    /** Money out for an approved auto-reorder that buys from a supplier listing. */
+    static void addReorder(D o) {
+        append(List.of(D.of("id", "M" + Py.hex(6), "business_id", o.s("business_id"), "date", Py.now().toLocalDate().toString(), "direction", "out", "amount", Py.round(o.f("total_myr"), 2), "method", "bank",
+                "category", "Ingredients", "party", cut(o.s("supplier"), 80), "note", "Auto-reorder: " + o.s("quantity") + " " + o.s("material"), "source", "auto-reorder", "created_at", Py.iso())));
+    }
+
     public static D deleteEntry(String id) {
         synchronized (Store.LOCK) {
             List<D> rows = Store.rows("money.json");

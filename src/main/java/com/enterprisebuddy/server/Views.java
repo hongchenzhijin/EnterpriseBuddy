@@ -7,6 +7,7 @@ import com.enterprisebuddy.console.AppData;
 import com.enterprisebuddy.console.Automations;
 import com.enterprisebuddy.console.Dashboard;
 import com.enterprisebuddy.console.Inbox;
+import com.enterprisebuddy.console.ReorderRule;
 import com.enterprisebuddy.console.Settings;
 import com.enterprisebuddy.console.Social;
 import com.enterprisebuddy.console.Store;
@@ -232,7 +233,7 @@ final class Views {
         for (D r : a.ds("rules")) {
             if (!bid.equals(ALL) && !r.s("business_id").equals(bid)) continue;
             D ex = Automations.explain(r), line = ex.d("line");
-            Automations.Answer due = Automations.due(r, Py.now());
+            ReorderRule.Answer due = ReorderRule.of(r).due(Py.now());
             rules.add(r.with("preview", D.of("total_myr", ex.get("total"), "why", ex.l("why"), "quantity", line.get("packs"), "pack", line.get("pack_size")), "status_text", due.why(), "would_fire", due.yes()));
         }
         Set<String> mine = orders.stream().map(o -> o.s("id")).collect(Collectors.toSet());

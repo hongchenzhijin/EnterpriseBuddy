@@ -2,6 +2,12 @@
 
 Enterprise Buddy is an AI operations partner for students and small businesses in Malaysia. The owner chats with an agent that knows the shop's sales, stock, suppliers, orders and customers, and that can plan the next steps and help carry them out.
 
+**Live site: https://enterprise-buddy.web.app**
+
+This `cloud` branch is the version behind the live site. To run Enterprise Buddy on your own computer, use the [`main` branch](https://github.com/hongchenzhijin/EnterpriseBuddy/tree/main), which has a download and user ID and password accounts. The two branches are separate versions and are never merged, so a change to one must be copied to the other.
+
+To publish this branch: `.\deploy.ps1 -Project <your Firebase project>`.
+
 ## The problem
 
 A student selling snacks on campus does every job alone: answering WhatsApp, counting stock, comparing suppliers, posting on Instagram and tracking cash. The information sits in separate apps and notebooks, so it is hard to see what to do next. A general chatbot can give advice, but it does not know the shop's numbers and cannot act on them.

@@ -16,3 +16,6 @@ data/output/console_audit.jsonl
 data/output/plans/
 data/output/media/
 data/output/scraped/
+# coursework documents, not part of the app
+report/
+/*.pdf

@@ -67,7 +67,7 @@ public final class Automations {
         d.put("log", Py.last(d.l("log"), 400));
     }
 
-    private static D ops(String pid) {
+    static D ops(String pid) {
         return Store.objOr(Disk.path("data/output/ops_findings.json")).d("stock_and_replenishment").d(pid);
     }
 
@@ -139,25 +139,28 @@ public final class Automations {
     // ------------------------------------------------------------ reorder: why this amount
     record Topup(int packs, String why) {}
 
+    /** How much one pack holds in the ingredient's own unit ("500 g" is 0.5 for kg), or null when units do not compare. */
+    private static Double packSize(D stock, String pack) {
+        Suppliers.Amount a = Suppliers.parseAmountUnit(pack), one = stock == null ? null : Suppliers.parseAmountUnit("1 " + stock.s("unit"));
+        if (a == null || one == null || a.base() == null || one.base() == null || a.base().signum() <= 0 || !a.unit().equals(one.unit())) return null;
+        return a.base().doubleValue() / one.base().doubleValue();
+    }
+
     /** Packs needed to bring stock back to twice the low level, or null when units do not compare. */
     static Topup topup(D stock, String pack) {
-        Suppliers.Amount a = Suppliers.parseAmountUnit(pack);
-        if (stock == null || a == null || a.base() == null || a.base().signum() <= 0 || !a.unit().equals(stock.s("unit"))) return null;
-        double need = 2 * stock.f("threshold") - stock.f("qty"), size = a.base().doubleValue();
+        Double size = packSize(stock, pack);
+        if (size == null) return null;
+        double need = 2 * stock.f("threshold") - stock.f("qty");
         if (need <= 0) return new Topup(1, "already above 2 × low level — ordering 1 pack");
         int packs = Math.max(1, (int) Math.ceil(need / size));
         return new Topup(packs, "top up to 2 × low level: 2 × " + g(stock.f("threshold")) + " − " + g(stock.f("qty")) + " = " + g(need) + " " + stock.s("unit") + " → " + packs + " pack(s) of " + pack
                 + " (" + g(size) + " " + stock.s("unit") + " each)");
     }
 
-    private static boolean lowStockRule(D rule) {
-        return rule.d("trigger").s("type").equals("low_stock");
-    }
-
     /** A purchase-order-shaped view of a rule that buys from a supplier listing. */
     private static D listingPo(D rule) {
         D l = rule.d("listing");
-        Topup t = lowStockRule(rule) ? topup(stockOf(rule.s("business_id"), rule.s("material")), l.s("pack")) : null;
+        Topup t = ReorderRule.of(rule).amount(stockOf(rule.s("business_id"), rule.s("material")), l.s("pack"));
         int packs = t != null ? t.packs : l.i("packs", 1);
         double price = l.f("unit_price");
         D line = D.of("material", rule.s("material"), "quantity_needed", "set by you", "packs", String.valueOf(packs), "pack_size", l.s("pack", "pack"), "unit_price", Py.f2(price),
@@ -174,7 +177,7 @@ public final class Automations {
         String mat = line.s("material");
         List<String> why = new ArrayList<>(), sources = new ArrayList<>(List.of("data/output/purchase_orders.json (" + po.s("order_id") + ")", "data/output/ops_findings.json", "data/sample/materials.csv"));
         D st = stockOf(rule.s("business_id"), mat);
-        Topup t = lowStockRule(rule) ? topup(st, line.s("pack_size")) : null;
+        Topup t = ReorderRule.of(rule).amount(st, line.s("pack_size"));
         if (st != null) {
             why.add(mat + ": " + g(st.f("qty")) + " " + st.s("unit") + " left, your 'low' level is " + g(st.f("threshold")) + " " + st.s("unit")
                     + (st.b("synthetic") ? " (synthetic starting count)" : " (counted " + cut(st.s("counted_at"), 10) + ")") + ".");
@@ -196,47 +199,10 @@ public final class Automations {
         return D.of("ok", true, "po", po, "line", line, "total", po.s("total"), "why", why, "sources", sources);
     }
 
-    public record Answer(boolean yes, String why) {}
-
-    static Answer lowStock(D rule) {
-        D st = stockOf(rule.s("business_id"), rule.s("material"));
-        if (st != null && st.b("threshold")) {
-            return new Answer(st.f("qty") <= st.f("threshold"), rule.s("material") + " " + g(st.f("qty")) + " " + st.s("unit") + " vs low level " + g(st.f("threshold")) + " " + st.s("unit"));
-        }
-        D s = ops(rule.d("trigger").s("product_id"));
-        if (s.isEmpty()) return new Answer(false, "no stock data");
-        return new Answer(s.i("stock_on_hand") <= s.i("reorder_point") || s.b("reorder_trigger"), s.s("product_name") + " stock " + Py.str(s.get("stock_on_hand")) + " vs reorder point " + s.s("reorder_point"));
-    }
-
     /** "HH:MM" on the given day; 12:30-style defaults when unreadable. */
     static OffsetDateTime at(OffsetDateTime day, String time, String def) {
         String t = Py.full("([01]?\\d|2[0-3]):[0-5]\\d", time) ? time : def;
         return day.withHour(Integer.parseInt(t.split(":")[0])).withMinute(Integer.parseInt(t.split(":")[1])).withSecond(0).withNano(0);
-    }
-
-    public static Answer due(D rule, OffsetDateTime now) {
-        D trig = rule.d("trigger");
-        OffsetDateTime last = Py.when(rule.get("last_fired")), slot = at(now, trig.s("time"), "09:00");
-        switch (trig.s("type")) {
-            case "low_stock" -> {
-                Answer a = lowStock(rule);
-                if (!a.yes) return a;
-                D po = rule.b("po_id") ? po(rule.s("po_id")) : null;
-                return po != null && po.s("status").equals("paid") ? new Answer(false, a.why + " — already paid, waiting for delivery") : new Answer(true, "stock is low: " + a.why);
-            }
-            case "schedule" -> {
-                String when = trig.s("weekday") + " " + trig.s("time");
-                if (!Inbox.DAYS.get(now.getDayOfWeek().getValue() - 1).equals(trig.s("weekday", "Mon")) || now.isBefore(slot)) return new Answer(false, "next run " + when);
-                return new Answer(last == null || last.isBefore(slot), "scheduled " + when);
-            }
-            case "every_days" -> {
-                String each = "every " + trig.s("days") + " days";
-                return last == null ? new Answer(!now.isBefore(slot), each + " at " + trig.s("time")) : new Answer(!now.isBefore(last.plusDays(trig.i("days", 7))), each);
-            }
-            default -> {
-                return new Answer(false, "unknown trigger");
-            }
-        }
     }
 
     public static String waLink(String phone, String text) {
@@ -278,8 +244,8 @@ public final class Automations {
             List<D> made = new ArrayList<>();
             for (D r : d.ds("rules")) {
                 if (forceRule != null ? !r.s("id").equals(forceRule) : !r.b("enabled")) continue;
-                Answer a = forceRule != null ? new Answer(true, "run manually by the owner") : due(r, Py.now());
-                D o = a.yes ? fire(d, r, a.why) : null;
+                ReorderRule.Answer a = forceRule != null ? new ReorderRule.Answer(true, "run manually by the owner") : ReorderRule.of(r).due(Py.now());
+                D o = a.yes() ? fire(d, r, a.why()) : null;
                 if (o != null) made.add(o);
             }
             if (forceRule == null) d.put("last_check", Py.iso());
@@ -298,6 +264,17 @@ public final class Automations {
         }
     }
 
+    /** Adds an approved order to Inventory. When its pack size is unknown, the rule instead waits for the owner's next count. */
+    private static boolean receive(D d, D o) {
+        String bid = o.s("business_id"), mat = o.s("material");
+        String[] q = o.s("quantity").split(" x ", 2);  // "2 x 500 g"
+        D st = stockOf(bid, mat);
+        Double size = q.length < 2 ? null : packSize(st, q[1]);
+        if (size != null) setStock(bid, mat, D.of("qty", Py.round(st.f("qty") + Py.num(q[0], 0) * size, 3)));
+        for (D r : d.ds("rules")) if (r.s("id").equals(o.s("rule_id"))) r.put("paid_at", size == null ? Py.iso() : null);
+        return size != null;
+    }
+
     /** The owner approves (simulated payment) or rejects a waiting supplier order. */
     public static D decide(String orderId, boolean approve) {
         String[] summary = new String[1];
@@ -310,7 +287,10 @@ public final class Automations {
                 return o;
             }
             String note = "", what = o.s("quantity") + " " + o.s("material");
-            if (!o.s("po_id").startsWith("LST-")) {
+            if (o.s("po_id").startsWith("LST-")) {  // a purchase order reaches Money Flow from its own file
+                Money.addReorder(o);
+                note = receive(d, o) ? " — Money Flow and Inventory updated" : " — Money Flow updated; update the Inventory count when it arrives";
+            } else {
                 try {
                     Purchasing.markPaid(Disk.path("data/output"), o.s("po_id"));
                 } catch (IllegalArgumentException e) {

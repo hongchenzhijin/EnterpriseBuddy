@@ -19,11 +19,11 @@
   },
   "dataset": "sample",
   "input_fingerprints": {
-    "products.csv": "7e0c0f69c2a6d5945973dc0faddc25f8a04cf99d1b080ace2dcc015178fd8cf5",
-    "sales.csv": "e558629505228bd54086f53e036f030a887d7f416d8daf7022beabd8198c5ef6",
-    "inventory.csv": "422ea5777ecc6621ee891c2f21b759c36b15a274056bcf04b2e2d051b463dc4e",
-    "expenses.csv": "4cb64f3f19dd435eb5c2f8328123bb7e6057d44a9dfb8d7f04be9cb39fe6b819",
-    "materials.csv": "57f61fa66c14efd5f237ac1ebc626050f441107fdaf333918c7e67ca1b703ce8"
+    "products.txt": "7e0c0f69c2a6d5945973dc0faddc25f8a04cf99d1b080ace2dcc015178fd8cf5",
+    "sales.txt": "e558629505228bd54086f53e036f030a887d7f416d8daf7022beabd8198c5ef6",
+    "inventory.txt": "422ea5777ecc6621ee891c2f21b759c36b15a274056bcf04b2e2d051b463dc4e",
+    "expenses.txt": "4cb64f3f19dd435eb5c2f8328123bb7e6057d44a9dfb8d7f04be9cb39fe6b819",
+    "materials.txt": "57f61fa66c14efd5f237ac1ebc626050f441107fdaf333918c7e67ca1b703ce8"
   },
   "row_counts": {
     "products": 5,
@@ -194,7 +194,7 @@
   "data_quality_issues": [
     {
       "issue_id": "WARN",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "S-0001",
       "issue": "unit_price 5.00 differs from products.selling_price",
       "severity": "warning",
@@ -202,7 +202,7 @@
     },
     {
       "issue_id": "DUP",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "S-0011",
       "issue": "duplicate line_id",
       "severity": "error",
@@ -210,7 +210,7 @@
     },
     {
       "issue_id": "DUP",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "S-0011",
       "issue": "duplicate line_id",
       "severity": "error",
@@ -218,7 +218,7 @@
     },
     {
       "issue_id": "REF",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "S-0059",
       "issue": "unknown product_id 'P999'",
       "severity": "error",
@@ -226,7 +226,7 @@
     },
     {
       "issue_id": "STALE",
-      "file": "inventory.csv",
+      "file": "inventory.txt",
       "row_or_id": "P003",
       "issue": "stock count is 25 days old (threshold 7)",
       "severity": "warning",

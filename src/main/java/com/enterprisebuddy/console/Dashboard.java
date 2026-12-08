@@ -1,5 +1,8 @@
 package com.enterprisebuddy.console;
 
+import com.enterprisebuddy.arrays.Bag;
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.toolkit.Core;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
@@ -7,15 +10,8 @@ import com.enterprisebuddy.util.Py;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import static com.enterprisebuddy.util.Py.f2;
 import static com.enterprisebuddy.util.Py.fx;
@@ -25,7 +21,7 @@ import static com.enterprisebuddy.util.Py.round;
 public final class Dashboard {
     private Dashboard() {}
 
-    public record Sales(List<D> lines, Core.Validation v, Core.Config cfg) {}
+    public record Sales(Seq<D> lines, Core.Validation v, Core.Config cfg) {}
 
     /** Validated sales lines (duplicates, refunds, cancellations and unknown products removed). */
     public static Sales sales() {
@@ -57,23 +53,23 @@ public final class Dashboard {
     }
 
     private static D ordersBlock(String bid) {
-        List<D> rows = Inbox.orders(bid, null), pend = rows.stream().filter(o -> o.s("status").equals("pending")).toList(), done = rows.stream().filter(o -> o.s("status").equals("done")).toList(), both = new ArrayList<>(pend);
+        Seq<D> rows = Inbox.orders(bid, null), pend = rows.stream().filter(o -> o.s("status").equals("pending")).toList(), done = rows.stream().filter(o -> o.s("status").equals("done")).toList(), both = new Seq<>(pend);
         both.addAll(done);
         D by = new D();
         for (D o : both) {
             D c = by.dd(o.s("channel", "other"));
             c.set("orders", c.i("orders") + 1, "value", c.f("value") + o.f("total"));
         }
-        List<D> channels = new ArrayList<>();
+        Seq<D> channels = new Seq<>();
         for (String k : by.keySet()) channels.add(D.of("channel", k, "orders", by.d(k).i("orders"), "value", round(by.d(k).f("value"), 2)));
         return D.of("pending", pend.size(), "pending_value", round(pend.stream().mapToDouble(o -> o.f("total")).sum(), 2), "done", done.size(),
                 "done_value", round(done.stream().mapToDouble(o -> o.f("total")).sum(), 2), "by_channel", channels, "oldest_pending", pend.stream().map(o -> o.s("created_at")).min(Comparator.naturalOrder()).orElse(null));
     }
 
     private static D progressBlock(String bid) {
-        List<D> td = Workspace.todos(bid), cps = Workspace.checkpoints(bid);
+        Seq<D> td = Workspace.todos(bid), cps = Workspace.checkpoints(bid);
         D a = Automations.load();
-        List<D> posts = a.ds("posts").stream().filter(p -> p.s("business_id", Workspace.SAMPLE).equals(bid)).toList();
+        Seq<D> posts = a.ds("posts").stream().filter(p -> p.s("business_id", Workspace.SAMPLE).equals(bid)).toList();
         return D.of("todos_total", td.size(), "todos_done", td.stream().filter(t -> t.b("done")).count(), "checkpoints", cps.size(), "latest_checkpoint", cps.isEmpty() ? null : cps.get(0).s("title"),
                 "approvals_waiting", a.ds("orders").stream().filter(o -> o.s("business_id").equals(bid) && o.s("status").equals("awaiting_approval")).count(),
                 "posts_published", posts.stream().filter(p -> p.s("status").equals("posted_simulated")).count(), "posts_scheduled", posts.stream().filter(p -> p.s("status").equals("scheduled")).count(),
@@ -81,8 +77,8 @@ public final class Dashboard {
     }
 
     /** Sales the owner logged by hand plus completed customer orders. */
-    private static List<Line> recordedLines(String bid) {
-        List<Line> out = new ArrayList<>();
+    private static Seq<Line> recordedLines(String bid) {
+        Seq<Line> out = new Seq<>();
         for (D x : Settings.sales(bid)) {
             int q = x.i("qty");
             out.add(new Line(LocalDate.parse(x.s("date")), x.s("item"), x.s("item"), q, q * x.f("price"), x.get("cost") == null ? null : q * x.f("cost"), x.s("id")));
@@ -102,16 +98,16 @@ public final class Dashboard {
     }
 
     private static final class Totals {
-        final List<D> daily = new ArrayList<>(), weekdays = new ArrayList<>();
-        final List<Product> products;
+        final Seq<D> daily = new Seq<>(), weekdays = new Seq<>();
+        final Seq<Product> products;
         final double revenue, last7, prev7;
         final int orders, units;
 
-        Totals(List<Line> lines, LocalDate start, LocalDate end) {
-            Map<LocalDate, double[]> day = new LinkedHashMap<>();
-            Map<LocalDate, Set<String>> dayOrders = new LinkedHashMap<>();
-            Map<String, Product> prod = new LinkedHashMap<>();
-            Set<String> all = new HashSet<>();
+        Totals(Seq<Line> lines, LocalDate start, LocalDate end) {
+            Dict<LocalDate, double[]> day = new Dict<>();
+            Dict<LocalDate, Bag<String>> dayOrders = new Dict<>();
+            Dict<String, Product> prod = new Dict<>();
+            Bag<String> all = new Bag<>();
             double[][] wk = new double[7][3];
             for (Line l : lines) {
                 double[] d = day.computeIfAbsent(l.date, k -> new double[2]), w = wk[l.date.getDayOfWeek().getValue() - 1];
@@ -119,7 +115,7 @@ public final class Dashboard {
                 d[1] += l.qty;
                 w[0] += l.net;
                 w[1] += l.qty;
-                dayOrders.computeIfAbsent(l.date, k -> new HashSet<>()).add(l.order);
+                dayOrders.computeIfAbsent(l.date, k -> new Bag<>()).add(l.order);
                 all.add(l.order);
                 Product p = prod.computeIfAbsent(l.id, k -> new Product());
                 p.id = l.id;
@@ -131,19 +127,19 @@ public final class Dashboard {
             }
             for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
                 double[] v = day.getOrDefault(d, new double[2]);
-                daily.add(D.of("date", d.toString(), "revenue", round(v[0], 2), "units", (int) v[1], "orders", dayOrders.getOrDefault(d, Set.of()).size()));
+                daily.add(D.of("date", d.toString(), "revenue", round(v[0], 2), "units", (int) v[1], "orders", dayOrders.getOrDefault(d, Bag.of()).size()));
                 wk[d.getDayOfWeek().getValue() - 1][2]++;
             }
             for (int i = 0; i < 7; i++) {
                 weekdays.add(D.of("day", Inbox.DAYS.get(i), "revenue", round(wk[i][0], 2), "avg_revenue", wk[i][2] > 0 ? round(round(wk[i][0], 6) / wk[i][2], 2) : 0, "units", (int) wk[i][1]));
             }
-            products = new ArrayList<>(prod.values());
+            products = new Seq<>(prod.values());
             for (Product p : products) {
                 p.revenue = round(p.revenue, 6);
                 p.cogs = round(p.cogs, 6);
             }
             revenue = round(products.stream().mapToDouble(p -> p.revenue).sum(), 6);
-            units = products.stream().mapToInt(p -> p.units).sum();
+            units = products.stream().sumInt(p -> p.units);
             orders = all.size();
             last7 = round(Py.last(daily, 7).stream().mapToDouble(d -> d.f("revenue")).sum(), 6);
             prev7 = round(Py.first(Py.last(daily, 14), daily.size() - Math.min(7, daily.size())).stream().limit(Math.max(0, Math.min(14, daily.size()) - 7)).mapToDouble(d -> d.f("revenue")).sum(), 6);
@@ -162,10 +158,10 @@ public final class Dashboard {
         }
     }
 
-    private static void recorded(String bid, D out, List<Line> lines) {
-        List<D> problems = out.ds("problems");
+    private static void recorded(String bid, D out, Seq<Line> lines) {
+        Seq<D> problems = out.ds("problems");
         LocalDate end = Py.now().toLocalDate(), start = end;
-        Set<LocalDate> dates = new HashSet<>();
+        Bag<LocalDate> dates = new Bag<>();
         for (Line l : lines) {
             dates.add(l.date);
             if (l.date.isAfter(end)) end = l.date;
@@ -180,23 +176,23 @@ public final class Dashboard {
             gross += p.profit();
             known += p.revenue;
         }
-        List<D> products = new ArrayList<>();
+        Seq<D> products = new Seq<>();
         for (Product p : t.products) {
             double pf = p.costKnown ? round(p.profit(), 2) : 0;
             products.add(D.of("id", p.id, "name", p.name, "revenue", round(p.revenue, 2), "profit", pf, "cost_known", p.costKnown, "units", p.units,
                     "margin_pct", p.costKnown && p.revenue != 0 ? round(pf / p.revenue * 100, 1) : 0.0, "profit_share_pct", p.costKnown && gross != 0 ? round(pf / gross * 100, 1) : 0.0));
         }
-        List<D> log = Settings.sales(bid);
+        Seq<D> log = Settings.sales(bid);
         log.sort(Comparator.comparing((D x) -> x.s("created_at")).reversed());
         long coverage = t.revenue != 0 ? round(known / t.revenue * 100) : 0;
         out.set("has_sales", true, "recorded", true, "period", D.of("start", start.toString(), "end", end.toString()),
                 "kpis", D.of("revenue", round(t.revenue, 2), "gross_profit", round(gross, 2), "gross_margin_pct", known != 0 ? round(gross / known * 100, 2) : 0, "units", t.units, "orders", t.orders,
                         "avg_order_value", t.orders > 0 ? round(t.revenue / t.orders, 2) : 0, "expenses", 0.0, "expenses_unpaid", 0.0, "expenses_unknown", 0.0, "operating_profit", round(gross, 2),
                         "last7_revenue", round(t.last7, 2), "prev7_revenue", round(t.prev7, 2), "check_vs_snapshot", false, "cost_coverage_pct", coverage),
-                "daily", t.daily, "weekdays", t.weekdays, "products", products, "stock", List.of(), "expenses_by_category", List.of(), "ingredients_low", List.of(), "sales_log", Py.first(log, 30),
-                "sources", List.of("data/workspace/sales_log.json", "data/workspace/inbox.json (completed orders)", "data/workspace/settings.json (shop menu costs)"));
+                "daily", t.daily, "weekdays", t.weekdays, "products", products, "stock", Seq.of(), "expenses_by_category", Seq.of(), "ingredients_low", Seq.of(), "sales_log", Py.first(log, 30),
+                "sources", Seq.of("data/workspace/sales_log.txt", "data/workspace/inbox.txt (completed orders)", "data/workspace/settings.txt (shop menu costs)"));
         if (coverage < 100) {
-            List<String> miss = t.products.stream().filter(p -> !p.costKnown).map(p -> p.name).toList();
+            Seq<String> miss = t.products.stream().filter(p -> !p.costKnown).map(p -> p.name).toList();
             problems.add(problem("warning", "🧮", "Profit is missing for " + miss.size() + " product" + s(miss.size()), "Add what one " + String.join(", ", Py.first(miss, 3))
                     + " costs you to make (⚙️ Settings → Shop menu) so Enterprise Buddy can show real profit.", "Add costs", "drawer", "settings"));
         }
@@ -219,11 +215,11 @@ public final class Dashboard {
     }
 
     private static void sample(String bid, D out) {
-        List<D> problems = out.ds("problems");
+        Seq<D> problems = out.ds("problems");
         Sales sl = sales();
         Core.Config cfg = sl.cfg;
-        D m = Store.objOr(Disk.path("data/output/business_snapshot.json")).d("metrics"), expStatus = m.d("recorded_expenses_by_status");
-        List<Line> lines = new ArrayList<>();
+        D m = Store.objOr(Disk.path("data/output/business_snapshot.txt")).d("metrics"), expStatus = m.d("recorded_expenses_by_status");
+        Seq<Line> lines = new Seq<>();
         for (D r : sl.lines) {
             lines.add(new Line((LocalDate) r.get("date"), r.s("product_id"), sl.v.products.get(r.s("product_id")).s("product_name"), r.i("quantity"), ((BigDecimal) r.get("net")).doubleValue(),
                     ((BigDecimal) r.get("cogs")).doubleValue(), r.s("order_id")));
@@ -233,14 +229,14 @@ public final class Dashboard {
         double gross = round(t.products.stream().mapToDouble(Product::profit).sum(), 6), exp = m.f("recorded_expenses");
         D cats = new D();
         for (D e : sl.v.expensesRows) cats.put(e.s("category", "Other"), cats.f(e.s("category", "Other")) + e.f("amount"));
-        List<D> expenses = new ArrayList<>(), products = new ArrayList<>(), stock = new ArrayList<>(), low = new ArrayList<>();
+        Seq<D> expenses = new Seq<>(), products = new Seq<>(), stock = new Seq<>(), low = new Seq<>();
         for (String k : cats.keySet()) expenses.add(D.of("category", k, "amount", round(cats.f(k), 2)));
         expenses.sort(Comparator.comparing(e -> -e.f("amount")));
         for (Product p : t.products) {
             products.add(D.of("id", p.id, "name", p.name, "revenue", round(p.revenue, 2), "profit", round(p.profit(), 2), "units", p.units, "margin_pct", p.revenue != 0 ? round(p.profit() / p.revenue * 100, 1) : 0.0,
                     "profit_share_pct", gross != 0 ? round(p.profit() / gross * 100, 1) : 0.0));
         }
-        D ops = Store.objOr(Disk.path("data/output/ops_findings.json")).d("stock_and_replenishment");
+        D ops = Store.objOr(Disk.path("data/output/ops_findings.txt")).d("stock_and_replenishment");
         for (String pid : ops.keySet()) {
             D x = ops.d(pid);
             Double days = x.b("days_of_stock") ? x.f("days_of_stock") : null;
@@ -258,11 +254,11 @@ public final class Dashboard {
                         "avg_order_value", t.orders > 0 ? round(t.revenue / t.orders, 2) : 0, "expenses", round(exp, 2), "expenses_unpaid", expStatus.f("unpaid"), "expenses_unknown", expStatus.f("unknown"),
                         "operating_profit", round(gross - exp, 2), "last7_revenue", round(t.last7, 2), "prev7_revenue", round(t.prev7, 2), "check_vs_snapshot", Math.abs(t.revenue - m.f("net_revenue")) < 0.01),
                 "daily", t.daily, "weekdays", t.weekdays, "products", products, "stock", stock, "expenses_by_category", expenses, "ingredients_low", low,
-                "sources", List.of("data/sample/sales.csv (validated lines)", "data/output/business_snapshot.json", "data/output/ops_findings.json", "data/sample/expenses.csv", "data/workspace/ingredient_stock.json",
-                        "data/workspace/inbox.json"));
+                "sources", Seq.of("data/sample/sales.txt (validated lines)", "data/output/business_snapshot.txt", "data/output/ops_findings.txt", "data/sample/expenses.txt", "data/workspace/ingredient_stock.txt",
+                        "data/workspace/inbox.txt"));
 
         // problems and actions (fixed rules)
-        List<D> byDays = new ArrayList<>(stock);
+        Seq<D> byDays = new Seq<>(stock);
         byDays.sort(Comparator.comparing(x -> x.f("days", 99)));
         for (D x : byDays) {
             String name = x.s("name"), d1 = fx(x.f("days"), 1), d0 = fx(x.f("days"), 0);
@@ -279,7 +275,7 @@ public final class Dashboard {
         }
         if (!low.isEmpty()) {
             problems.add(problem("warning", "🧺", low.size() + " ingredient" + s(low.size()) + " below your low level",
-                    low.stream().limit(5).map(i -> i.s("material") + " " + Py.g(i.f("qty")) + " " + i.s("unit")).collect(Collectors.joining(", ")), "Open Inventory", "tab", "inventory",
+                    low.stream().limit(5).map(i -> i.s("material") + " " + Py.g(i.f("qty")) + " " + i.s("unit")).join(", "), "Open Inventory", "tab", "inventory",
                     "ask", "Which low ingredients should I reorder first and from which supplier?"));
         }
         if (!products.isEmpty()) {
@@ -319,13 +315,13 @@ public final class Dashboard {
 
     public static D business(String bid) {
         D b = Workspace.biz(bid), out = D.of("business_id", bid, "name", b.get("name"), "emoji", b.get("emoji"), "goal", b.s("goal"), "has_sales", b.b("uses_sample_data"), "orders", ordersBlock(bid),
-                "progress", progressBlock(bid), "problems", new ArrayList<>());
-        List<D> problems = out.ds("problems");
-        List<Line> lines = b.b("uses_sample_data") ? List.of() : recordedLines(bid);
+                "progress", progressBlock(bid), "problems", new Seq<>());
+        Seq<D> problems = out.ds("problems");
+        Seq<Line> lines = b.b("uses_sample_data") ? Seq.of() : recordedLines(bid);
         if (b.b("uses_sample_data")) sample(bid, out);
         else if (!lines.isEmpty()) recorded(bid, out, lines);
         else {
-            out.set("kpis", null, "sources", List.of("data/workspace/inbox.json", "data/workspace/todos.json", "data/workspace/checkpoints.json"));
+            out.set("kpis", null, "sources", Seq.of("data/workspace/inbox.txt", "data/workspace/todos.txt", "data/workspace/checkpoints.txt"));
             problems.add(problem("info", "🧾", "No sales records yet", "Orders from Online Requests and your online shop are counted below. Record your first sales to unlock profit, best-product and busy-day analytics.",
                     "Record a sale", "drawer", "sale", "ask", "How should I record my sales so Enterprise Buddy can show my profit, best products and busiest days?"));
         }
@@ -339,24 +335,24 @@ public final class Dashboard {
         if (waiting > 0) {
             problems.add(0, problem("warning", "✋", waiting + " supplier order" + s(waiting) + " waiting for your OK", "Auto-reorder prepared them because stock is low or a schedule fired.", "Review in Inventory", "tab", "inventory"));
         }
-        List<D> asked = Inbox.load().ds("threads").stream().filter(t -> t.s("business_id").equals(bid) && t.b("owner_needed")).toList();
+        Seq<D> asked = Inbox.load().ds("threads").stream().filter(t -> t.s("business_id").equals(bid) && t.b("owner_needed")).toList();
         if (!asked.isEmpty()) {
             problems.add(0, problem("critical", "🛡️", asked.size() + " customer chat" + s(asked.size()) + " need" + (asked.size() == 1 ? "s" : "") + " your answer",
-                    asked.stream().limit(3).map(t -> t.d("contact").s("name") + ": " + t.d("owner_needed").s("topic")).collect(Collectors.joining("; ")) + ". Auto-reply is paused there until you reply.", "Open messages", "tab", "requests"));
+                    asked.stream().limit(3).map(t -> t.d("contact").s("name") + ": " + t.d("owner_needed").s("topic")).join("; ") + ". Auto-reply is paused there until you reply.", "Open messages", "tab", "requests"));
         }
         if (left > 0) {
             problems.add(problem("info", "📝", left + " plan step" + s(left) + " still to do", pr.s("todos_done") + " of " + pr.s("todos_total") + " done · " + pr.s("checkpoints") + " checkpoint" + s(pr.i("checkpoints")) + " reached.",
                     "Open Task Checklist", "tab", "roadmap"));
         }
-        problems.sort(Comparator.comparing(p -> List.of("critical", "warning", "info", "good").indexOf(p.s("level"))));
+        problems.sort(Comparator.comparing(p -> Seq.of("critical", "warning", "info", "good").indexOf(p.s("level"))));
         return out;
     }
 
     public static D all() {
-        List<D> rows = new ArrayList<>(), top = new ArrayList<>();
+        Seq<D> rows = new Seq<>(), top = new Seq<>();
         for (D b : Workspace.businesses()) {
             D d = business(b.s("id")), k = d.d("kpis"), o = d.d("orders"), p = d.d("progress");
-            List<D> probs = d.ds("problems").stream().filter(x -> List.of("critical", "warning").contains(x.s("level"))).limit(4)
+            Seq<D> probs = d.ds("problems").stream().filter(x -> Seq.of("critical", "warning").contains(x.s("level"))).limit(4)
                     .map(x -> x.with("business_id", b.s("id"), "business", b.s("name"), "emoji", b.s("emoji"))).toList();
             top.addAll(probs);
             rows.add(D.of("id", b.s("id"), "name", b.s("name"), "emoji", b.s("emoji"), "has_sales", d.get("has_sales"), "revenue", k.get("revenue"), "gross_margin_pct", k.get("gross_margin_pct"),
@@ -366,7 +362,7 @@ public final class Dashboard {
         }
         top.sort(Comparator.comparing(p -> p.s("level").equals("critical") ? 0 : 1));
         D totals = D.of("revenue", round(rows.stream().mapToDouble(r -> r.f("revenue")).sum(), 2));
-        for (String k : List.of("orders_pending", "approvals_waiting", "checkpoints", "critical")) totals.put(k, rows.stream().mapToInt(r -> r.i(k)).sum());
+        for (String k : Seq.of("orders_pending", "approvals_waiting", "checkpoints", "critical")) totals.put(k, rows.stream().sumInt(r -> r.i(k)));
         return D.of("businesses", rows, "top_problems", Py.first(top, 10), "totals", totals);
     }
 }

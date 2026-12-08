@@ -1,16 +1,15 @@
 package com.enterprisebuddy.console;
 
+import com.enterprisebuddy.arrays.Seq;
+import com.enterprisebuddy.arrays.SortedBag;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Py;
 import com.enterprisebuddy.util.Space;
 
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.List;
 import java.util.Locale;
-import java.util.TreeSet;
 import java.util.function.Function;
 
 import static com.enterprisebuddy.util.Py.cut;
@@ -22,8 +21,8 @@ import static com.enterprisebuddy.util.Py.cut;
 public final class Inbox {
     private Inbox() {}
 
-    public static final List<String> CHANNELS = List.of("whatsapp", "instagram", "linkedin", "shop");
-    public static final List<String> DAYS = List.of("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun");
+    public static final Seq<String> CHANNELS = Seq.of("whatsapp", "instagram", "linkedin", "shop");
+    public static final Seq<String> DAYS = Seq.of("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun");
 
     private static D candidate(String handle, String name, String headline, String skills, String days, String location, int pay, String certs) {
         return D.of("handle", handle, "name", name + " (synthetic)", "headline", headline, "skills", Settings.tags(skills, 40, 20), "availability", Settings.tags(days, 3, 7),
@@ -31,14 +30,14 @@ public final class Inbox {
     }
 
     private static D fresh() {
-        if (!Space.now().demo) return D.of("threads", new ArrayList<>(), "jobs", new ArrayList<>(), "candidates", new ArrayList<>(), "matches", new ArrayList<>(), "log", new ArrayList<>(), "wa_sample_clients_v1", true);
-        D d = D.of("threads", new ArrayList<>(), "jobs", new ArrayList<>(), "candidates", Py.list(
+        if (!Space.now().demo) return D.of("threads", new Seq<>(), "jobs", new Seq<>(), "candidates", new Seq<>(), "matches", new Seq<>(), "log", new Seq<>(), "wa_sample_clients_v1", true);
+        D d = D.of("threads", new Seq<>(), "jobs", new Seq<>(), "candidates", Py.list(
                 candidate("nurul-izzah-demo", "Nurul Izzah", "Food Science student, UM · part-time barista", "customer service,food handling,cashier,barista", "Wed,Fri,Sat", "Universiti Malaya, Kuala Lumpur", 13, "food handler,typhoid"),
                 candidate("jason-tan-demo", "Jason Tan", "Accounting student · weekend market helper", "cashier,inventory,social media", "Sat,Sun", "Petaling Jaya, Selangor", 12, ""),
                 candidate("priya-r-demo", "Priya R.", "Culinary diploma · baking assistant", "baking,food handling,packing,customer service", "Mon,Fri", "Bangsar, Kuala Lumpur", 15, "food handler"),
                 candidate("amir-h-demo", "Amir Hakimi", "Engineering student, UM · delivery rider", "delivery,customer service", "Tue,Thu,Fri", "Universiti Malaya, Kuala Lumpur", 14, "typhoid"),
                 candidate("mei-ling-demo", "Lim Mei Ling", "Marketing student · TikTok content creator", "social media,photography,customer service", "Fri,Sat", "Kuala Lumpur", 18, "")),
-                "matches", new ArrayList<>(), "log", new ArrayList<>());
+                "matches", new Seq<>(), "log", new Seq<>());
         D th = threadIn(d, Workspace.SAMPLE, "whatsapp", D.of("handle", "60120000101", "name", "Hafiz (demo customer)"));
         th.ll("messages").add(message("them", "Hi Campus Crumb! Can I order 2 chocolate chip cookies and 1 iced lemon tea for pickup at 3pm today?", null));
         th.put("unread", 1);
@@ -48,10 +47,10 @@ public final class Inbox {
     /** 22 synthetic WhatsApp customers (chats and confirmed orders), added once. */
     private static void seedWhatsapp(D d) {
         OffsetDateTime now = Py.now();
-        for (D c : Disk.jsonOr(Disk.path("data/seed/whatsapp_clients.json")).ds("clients")) {
+        for (D c : Disk.docOr(Disk.path("data/seed/whatsapp_clients.txt")).ds("clients")) {
             if (find(d, "whatsapp", c.s("phone"), Workspace.SAMPLE) != null) continue;
             OffsetDateTime last = now.minusMinutes(c.i("minutes_ago"));
-            List<D> msgs = new ArrayList<>();
+            Seq<D> msgs = new Seq<>();
             int n = c.l("messages").size();
             for (D m : c.ds("messages")) {
                 D x = message(m.s("from"), m.s("text"), m.s("from").equals("me") ? "auto" : null);
@@ -71,7 +70,7 @@ public final class Inbox {
 
     public static D load() {
         synchronized (Store.LOCK) {
-            D d = Store.obj(Store.file("inbox.json"));
+            D d = Store.obj(Store.file("inbox.txt"));
             if (d == null) d = fresh();
             if (!d.b("wa_sample_clients_v1")) {
                 seedWhatsapp(d);
@@ -82,7 +81,7 @@ public final class Inbox {
     }
 
     private static void save(D d) {
-        Store.write("inbox.json", d);
+        Store.write("inbox.txt", d);
     }
 
     /** Runs a change on the inbox and saves it. */
@@ -109,7 +108,7 @@ public final class Inbox {
         String handle = cut(contact.s("handle", contact.s("name", "unknown")), 80);
         D th = find(d, channel, handle, bid);
         if (th == null) {
-            th = D.of("id", "T" + Py.hex(7), "business_id", bid, "channel", channel, "contact", D.of("handle", handle, "name", cut(contact.s("name", handle), 80)), "messages", new ArrayList<>(),
+            th = D.of("id", "T" + Py.hex(7), "business_id", bid, "channel", channel, "contact", D.of("handle", handle, "name", cut(contact.s("name", handle), 80)), "messages", new Seq<>(),
                     "unread", 0, "updated_at", Py.iso());
             d.ll("threads").add(th);
         }
@@ -163,7 +162,7 @@ public final class Inbox {
     public static boolean handOver(String tid, String lastId, String text, D need) {
         return edit(d -> {
             D th = byId(d, "threads", tid);
-            List<D> m = th.ds("messages");
+            Seq<D> m = th.ds("messages");
             if (!th.b("auto_reply") || m.isEmpty() || !m.get(m.size() - 1).s("id").equals(lastId)) return false;
             th.ll("messages").add(message("me", text, "auto"));
             th.set("owner_needed", need, "updated_at", Py.iso());
@@ -172,19 +171,19 @@ public final class Inbox {
     }
 
     public static D threads(String bid) {
-        List<D> rows = new ArrayList<>(load().ds("threads"));
+        Seq<D> rows = new Seq<>(load().ds("threads"));
         rows.removeIf(t -> !bid.equals(Workspace.ALL) && !t.s("business_id").equals(bid));
         rows.sort(Comparator.comparing((D t) -> t.s("updated_at")).reversed());
-        List<D> out = new ArrayList<>();
+        Seq<D> out = new Seq<>();
         D by = new D();
-        for (String c : CHANNELS) by.put(c, rows.stream().filter(t -> t.s("channel").equals(c)).mapToInt(t -> t.i("unread")).sum());
+        for (String c : CHANNELS) by.put(c, rows.stream().filter(t -> t.s("channel").equals(c)).sumInt(t -> t.i("unread")));
         for (D t : rows) {
             D r = new D();
-            for (String k : List.of("id", "business_id", "channel", "contact", "unread", "updated_at")) r.put(k, t.get(k));
-            List<Object> m = t.l("messages");
+            for (String k : Seq.of("id", "business_id", "channel", "contact", "unread", "updated_at")) r.put(k, t.get(k));
+            Seq<Object> m = t.l("messages");
             out.add(r.set("last", m.isEmpty() ? null : m.get(m.size() - 1), "auto_reply", t.b("auto_reply"), "owner_needed", t.get("owner_needed")));
         }
-        return D.of("threads", out, "unread", rows.stream().mapToInt(t -> t.i("unread")).sum(), "by_channel", by);
+        return D.of("threads", out, "unread", rows.stream().sumInt(t -> t.i("unread")), "by_channel", by);
     }
 
     /** One chat, or null. */
@@ -237,25 +236,25 @@ public final class Inbox {
     }
 
     /** status null lists every order. */
-    public static List<D> orders(String bid, String status) {
-        List<D> rows = new ArrayList<>(load().ds("orders"));
+    public static Seq<D> orders(String bid, String status) {
+        Seq<D> rows = new Seq<>(load().ds("orders"));
         rows.removeIf(o -> !bid.equals(Workspace.ALL) && !o.s("business_id").equals(bid) || status != null && !o.s("status").equals(status));
         rows.sort(Comparator.comparing(o -> o.s("when_sort", o.s("created_at"))));
         return rows;
     }
 
     public static D setOrderStatus(String oid, String status) {
-        return edit(d -> byId(d, "orders", oid).set("status", List.of("pending", "done", "cancelled").contains(status) ? status : "pending", "updated_at", Py.iso()));
+        return edit(d -> byId(d, "orders", oid).set("status", Seq.of("pending", "done", "cancelled").contains(status) ? status : "pending", "updated_at", Py.iso()));
     }
 
     // ------------------------------------------------------------ recruiting
-    public static int addCandidates(List<D> cands) {
+    public static int addCandidates(Seq<D> cands) {
         return edit(d -> {
             int n = 0;
             for (D c : Py.first(cands, 200)) {
                 if (!c.b("handle")) continue;
                 D x = new D();
-                for (String k : List.of("handle", "name", "headline", "skills", "availability", "location", "expected_pay", "certs", "profile_url", "about")) x.put(k, c.get(k));
+                for (String k : Seq.of("handle", "name", "headline", "skills", "availability", "location", "expected_pay", "certs", "profile_url", "about")) x.put(k, c.get(k));
                 d.ds("candidates").removeIf(o -> o.s("handle").equals(c.s("handle")));
                 d.ll("candidates").add(x.set("source", c.s("source").equals("Easy Apply") ? "Easy Apply" : "demo LinkedIn"));
                 n++;
@@ -266,10 +265,10 @@ public final class Inbox {
 
     /** A fixed, explainable score out of 100. */
     static D score(D job, D c) {
-        List<String> want = job.strs("skills").stream().map(s -> s.trim().toLowerCase(Locale.ROOT)).filter(s -> !s.isEmpty()).toList(),
+        Seq<String> want = job.strs("skills").stream().map(s -> s.trim().toLowerCase(Locale.ROOT)).filter(s -> !s.isEmpty()).toList(),
                 have = c.strs("skills").stream().map(s -> s.toLowerCase(Locale.ROOT)).toList(), days = job.strs("days"), avail = c.strs("availability"),
                 certs = c.strs("certs").stream().map(s -> s.toLowerCase(Locale.ROOT)).toList();
-        List<String> hit = want.stream().filter(s -> have.stream().anyMatch(h -> h.contains(s) || s.contains(h))).toList(), dhit = days.stream().filter(avail::contains).toList();
+        Seq<String> hit = want.stream().filter(s -> have.stream().anyMatch(h -> h.contains(s) || s.contains(h))).toList(), dhit = days.stream().filter(avail::contains).toList();
         long skill = want.isEmpty() ? 20 : Py.round(40.0 * hit.size() / want.size()), day = days.isEmpty() ? 12 : Py.round(25.0 * dhit.size() / days.size());
         double lo = job.f("pay_min"), hi = job.b("pay_max") ? job.f("pay_max") : 999, pay = Py.num(c.get("expected_pay"), Double.NaN);
         int p = pay >= lo && pay <= hi ? 15 : pay <= hi + 2 ? 7 : 0;
@@ -277,7 +276,7 @@ public final class Inbox {
         boolean near = false;
         for (String w : job.s("area").toLowerCase(Locale.ROOT).split("[ ,]+")) near |= w.length() > 3 && loc.contains(w);
         int l = near ? 10 : loc.contains("kuala lumpur") || loc.contains("selangor") ? 5 : 0, cert = (certs.contains("food handler") ? 5 : 0) + (certs.contains("typhoid") ? 5 : 0);
-        return D.of("score", skill + day + p + l + cert, "why", List.of(
+        return D.of("score", skill + day + p + l + cert, "why", Seq.of(
                 "skills " + hit.size() + "/" + want.size() + " (" + Py.or(String.join(", ", hit), "none") + ") → " + skill + "/40",
                 "available on " + Py.or(String.join(", ", dhit), "none of your days") + " → " + day + "/25",
                 "expects MYR " + Py.str(c.get("expected_pay")) + "/h vs your MYR " + Py.fx(lo, 0) + "–" + Py.fx(hi, 0) + " → " + p + "/15",
@@ -300,9 +299,9 @@ public final class Inbox {
     }
 
     /** Re-scores all candidates for every active job; returns the new matches. */
-    public static List<D> scan() {
+    public static Seq<D> scan() {
         return edit(d -> {
-            List<D> fresh = new ArrayList<>();
+            Seq<D> fresh = new Seq<>();
             for (D job : d.ds("jobs")) {
                 if (!job.b("active")) continue;
                 for (D c : d.ds("candidates")) {
@@ -325,13 +324,13 @@ public final class Inbox {
 
     public static D recruiting(String bid) {
         D d = load();
-        List<D> jobs = d.ds("jobs").stream().filter(j -> bid.equals(Workspace.ALL) || j.s("business_id").equals(bid)).toList(), matches = new ArrayList<>();
+        Seq<D> jobs = d.ds("jobs").stream().filter(j -> bid.equals(Workspace.ALL) || j.s("business_id").equals(bid)).toList(), matches = new Seq<>();
         for (D m : d.ds("matches")) {
             if (jobs.stream().noneMatch(j -> j.s("id").equals(m.s("job_id")))) continue;
             matches.add(m.with("candidate", d.ds("candidates").stream().filter(c -> c.s("handle").equals(m.s("handle"))).findFirst().orElse(new D())));
         }
         matches.sort(Comparator.comparing(m -> -m.i("score")));
-        TreeSet<String> sources = new TreeSet<>();
+        SortedBag<String> sources = new SortedBag<>();
         for (D c : d.ds("candidates")) sources.add(c.s("source"));
         return D.of("jobs", jobs, "matches", matches, "candidates_seen", d.l("candidates").size(), "sources", sources, "remote", false);
     }

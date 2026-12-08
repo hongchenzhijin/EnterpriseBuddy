@@ -1,15 +1,15 @@
 package com.enterprisebuddy.toolkit;
 
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.Pair;
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Py;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 import static com.enterprisebuddy.toolkit.Core.MC;
 import static com.enterprisebuddy.toolkit.Core.dec;
@@ -23,20 +23,20 @@ import static com.enterprisebuddy.toolkit.Core.q2;
 public final class Suppliers {
     private Suppliers() {}
 
-    public static final List<String> RESEARCH_COLUMNS = List.of("material_name", "tier", "supplier_name", "listed_price", "currency",
+    public static final Seq<String> RESEARCH_COLUMNS = Seq.of("material_name", "tier", "supplier_name", "listed_price", "currency",
             "price_unit", "comparable_price", "minimum_order", "delivery_or_lead_time", "seller_type", "listing_updated_within_90d",
             "location", "source_url", "retrieved_at", "available", "material_match", "score", "score_breakdown", "rank", "recommended", "notes");
 
-    private static final Map<String, String> BASE = Map.ofEntries(Map.entry("kg", "g"), Map.entry("g", "g"), Map.entry("l", "ml"),
-            Map.entry("litre", "ml"), Map.entry("litres", "ml"), Map.entry("ml", "ml"), Map.entry("pcs", "pcs"), Map.entry("piece", "pcs"),
-            Map.entry("pieces", "pcs"), Map.entry("unit", "pcs"), Map.entry("units", "pcs"));
-    private static final List<String> THOUSAND = List.of("kg", "l", "litre", "litres");
+    private static final Dict<String, String> BASE = Dict.ofEntries(Pair.of("kg", "g"), Pair.of("g", "g"), Pair.of("l", "ml"),
+            Pair.of("litre", "ml"), Pair.of("litres", "ml"), Pair.of("ml", "ml"), Pair.of("pcs", "pcs"), Pair.of("piece", "pcs"),
+            Pair.of("pieces", "pcs"), Pair.of("unit", "pcs"), Pair.of("units", "pcs"));
+    private static final Seq<String> THOUSAND = Seq.of("kg", "l", "litre", "litres");
 
     /** "5 kg" is value 5, unit g, base 5000. base is null when the unit is unknown. */
     public record Amount(BigDecimal value, String unit, BigDecimal base) {}
 
     public static Amount parseAmountUnit(String text) {
-        List<String> parts = Py.words(Py.s(text).toLowerCase(Locale.ROOT).replace(",", ""));
+        Seq<String> parts = Py.words(Py.s(text).toLowerCase(Locale.ROOT).replace(",", ""));
         BigDecimal value = parts.isEmpty() ? null : dec(parts.get(0));
         if (value == null) return null;
         String unit = parts.size() > 1 ? parts.get(1) : "", base = BASE.get(unit);
@@ -68,9 +68,9 @@ public final class Suppliers {
     }
 
     static int reliabilityScore(String seller, String updated) {
-        int n = List.of("official_shop", "official shop", "official", "rated_seller", "rated seller", "rated", "verified")
+        int n = Seq.of("official_shop", "official shop", "official", "rated_seller", "rated seller", "rated", "verified")
                 .contains(Py.s(seller).trim().toLowerCase(Locale.ROOT)) ? 10 : 0;
-        return n + (List.of("yes", "true", "y").contains(Py.s(updated).trim().toLowerCase(Locale.ROOT)) ? 5 : 0);
+        return n + (Seq.of("yes", "true", "y").contains(Py.s(updated).trim().toLowerCase(Locale.ROOT)) ? 5 : 0);
     }
 
     static int locationScore(String location) {
@@ -81,7 +81,7 @@ public final class Suppliers {
 
     static Score scoreRow(D row, BigDecimal lowest, String tier, BigDecimal use4w, BigDecimal use3m, String unit) {
         BigDecimal price = dec(row.get("comparable_price")), part = null;
-        List<String> bits = new ArrayList<>();
+        Seq<String> bits = new Seq<>();
         if (price == null || lowest == null || price.signum() <= 0) {
             bits.add("price=not comparable (pack size not stated)");
         } else {
@@ -90,10 +90,10 @@ public final class Suppliers {
         }
         int rel = reliabilityScore(row.s("seller_type"), row.s("listing_updated_within_90d")), loc = locationScore(row.s("location")), rest = rel + loc;
         if (tier.equals("light")) {
-            bits.addAll(List.of("reliability=" + rel, "location=" + loc, "light tier - score out of 65"));
+            bits.addAll(Seq.of("reliability=" + rel, "location=" + loc, "light tier - score out of 65"));
         } else {
             int d = deliveryScore(row.s("delivery_or_lead_time")), m = moqScore(row.s("minimum_order"), use4w, use3m, unit);
-            bits.addAll(List.of("delivery=" + d, "moq=" + m, "reliability=" + rel, "location=" + loc));
+            bits.addAll(Seq.of("delivery=" + d, "moq=" + m, "reliability=" + rel, "location=" + loc));
             rest += d + m;
         }
         return new Score(part == null ? null : q2(part.add(BigDecimal.valueOf(rest))), String.join("; ", bits));
@@ -103,7 +103,7 @@ public final class Suppliers {
         return r.get("score") != null && r.s("available", "yes").equals("yes") && r.s("material_match", "yes").equals("yes");
     }
 
-    private static BigDecimal lowest(List<D> rows) {
+    private static BigDecimal lowest(Seq<D> rows) {
         return rows.stream().map(r -> dec(r.get("comparable_price"))).filter(p -> p != null && p.signum() > 0)
                 .min(Comparator.naturalOrder()).orElse(null);
     }
@@ -112,10 +112,10 @@ public final class Suppliers {
      * Scores every supplier row for one material, ranks them and recommends the top 3. Only a priced, available listing of the
      * specified material can be recommended; the rest are kept as evidence with the reason.
      */
-    public static List<D> scoreMaterial(List<D> rows, String tier, BigDecimal use4w, BigDecimal use3m, String unit) {
+    public static Seq<D> scoreMaterial(Seq<D> rows, String tier, BigDecimal use4w, BigDecimal use3m, String unit) {
         BigDecimal low = lowest(rows.stream().filter(r -> !r.s("available", "yes").equals("no") && r.s("material_match", "yes").equals("yes")).toList());
         if (low == null) low = lowest(rows);
-        List<D> scored = new ArrayList<>();
+        Seq<D> scored = new Seq<>();
         for (D r : rows) {
             Score sc = scoreRow(r, low, tier, use4w, use3m, unit);
             D x = r.with("score", sc.total == null ? null : sc.total.toPlainString(), "score_breakdown", sc.breakdown);

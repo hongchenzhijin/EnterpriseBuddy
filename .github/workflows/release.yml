@@ -1,0 +1,29 @@
+# Publishes the Windows download. To make a new release, raise <version> in pom.xml and push to main.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [pom.xml]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Test, build and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v" + ([xml](Get-Content pom.xml -Raw)).project.version
+          if ((gh release list --limit 100 --json tagName --jq '.[].tagName') -contains $tag) { "$tag is already published."; exit 0 }
+          mvn -q -B test
+          if ($LASTEXITCODE) { exit 1 }
+          ./package.ps1
+          if ($LASTEXITCODE) { exit 1 }
+          gh release create $tag dist/EnterpriseBuddy-windows.zip --target $env:GITHUB_SHA --title "Enterprise Buddy $tag" --notes-file .github/release-notes.md

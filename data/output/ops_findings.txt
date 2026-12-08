@@ -1,0 +1,25 @@
+run_id=run-2026-10-10-584c22
+stock_and_replenishment|P001.product_name=Chocolate Chip Cookies (6pcs)|P001.window_units=78|P001.average_daily_units="5.571429"|P001.stock_on_hand=18|P001.days_of_stock="3.23"|P001.coverage_note=null|P001.reorder_point=20|P001.lead_time_days=3|P001.pack_size=12|P001.target_stock_units="33.43"|P001.replenishment_units=24|P001.replenishment_note=raw 15.43 rounded up to pack_size 12|P001.reorder_trigger=true|P001.marketing_trigger=false|P001.marketing_reason=null|P001.stock_age_days=2|P001.stock_stale=false|P002.product_name=Iced Lemon Tea 500ml|P002.window_units=97|P002.average_daily_units="6.928571"|P002.stock_on_hand=96|P002.days_of_stock="13.86"|P002.coverage_note=null|P002.reorder_point=24|P002.lead_time_days=2|P002.pack_size=24|P002.target_stock_units="34.64"|P002.replenishment_units=0|P002.replenishment_note=target stock below current stock - no replenishment|P002.reorder_trigger=false|P002.marketing_trigger=true|P002.marketing_reason=13.86 days of stock > 2 x (lead 2 + safety 3) = 10.00 days|P002.stock_age_days=1|P002.stock_stale=false|P003.product_name=Banana Muffin|P003.window_units=28|P003.average_daily_units="2.000000"|P003.stock_on_hand=22|P003.days_of_stock="11.00"|P003.coverage_note=null|P003.reorder_point=15|P003.lead_time_days=3|P003.pack_size=10|P003.target_stock_units="12.00"|P003.replenishment_units=null|P003.replenishment_note=not computed - stock count is stale (25 days); recount first|P003.reorder_trigger=false|P003.marketing_trigger=false|P003.marketing_reason=null|P003.stock_age_days=25|P003.stock_stale=true|P004.product_name=Spicy Chicken Bun|P004.window_units=22|P004.average_daily_units="1.571429"|P004.stock_on_hand=6|P004.days_of_stock="3.82"|P004.coverage_note=null|P004.reorder_point=18|P004.lead_time_days=4|P004.pack_size=12|P004.target_stock_units="11.00"|P004.replenishment_units=12|P004.replenishment_note=raw 5.00 rounded up to pack_size 12|P004.reorder_trigger=true|P004.marketing_trigger=false|P004.marketing_reason=null|P004.stock_age_days=0|P004.stock_stale=false|P005.product_name=Granola Bar|P005.window_units=0|P005.average_daily_units="0.000000"|P005.stock_on_hand=34|P005.days_of_stock=null|P005.coverage_note=cannot be estimated - zero eligible sales in the demand window|P005.reorder_point=10|P005.lead_time_days=5|P005.pack_size=20|P005.target_stock_units=null|P005.replenishment_units=null|P005.replenishment_note=not computed - no recent demand|P005.reorder_trigger=null|P005.marketing_trigger=true|P005.marketing_reason=34 units in stock but zero eligible sales in the 14-day demand window (2026-09-17..2026-09-30) - stock is not moving|P005.stock_age_days=3|P005.stock_stale=false
+replenishment_list[]|product_id=P001|product_name=Chocolate Chip Cookies (6pcs)|units=24
+replenishment_list[]|product_id=P004|product_name=Spicy Chicken Bun|units=12
+recount_checklist[]|product_id=P003|product_name=Banana Muffin|reason=not computed - stock count is stale (25 days); recount first
+materials[]|product_id=P001|material_name=Flour|quantity_per_unit="200"|unit=g
+materials[]|product_id=P001|material_name=Butter|quantity_per_unit="80"|unit=g
+materials[]|product_id=P001|material_name=Chocolate chips|quantity_per_unit="60"|unit=g
+materials[]|product_id=P001|material_name=Paper cookie bag|quantity_per_unit="1"|unit=pcs
+materials[]|product_id=P002|material_name=Tea bag|quantity_per_unit="2"|unit=pcs
+materials[]|product_id=P002|material_name=Sugar|quantity_per_unit="25"|unit=g
+materials[]|product_id=P002|material_name=Lemon syrup|quantity_per_unit="30"|unit=ml
+materials[]|product_id=P002|material_name=Plastic cup 500ml|quantity_per_unit="1"|unit=pcs
+materials[]|product_id=P003|material_name=Flour|quantity_per_unit="150"|unit=g
+materials[]|product_id=P003|material_name=Banana|quantity_per_unit="1"|unit=pcs
+materials[]|product_id=P003|material_name=Sugar|quantity_per_unit="30"|unit=g
+materials[]|product_id=P003|material_name=Muffin cup|quantity_per_unit="1"|unit=pcs
+materials[]|product_id=P004|material_name=Flour|quantity_per_unit="120"|unit=g
+materials[]|product_id=P004|material_name=Chicken filling|quantity_per_unit="80"|unit=g
+materials[]|product_id=P004|material_name=Spice mix|quantity_per_unit="10"|unit=g
+materials[]|product_id=P004|material_name=Wax paper|quantity_per_unit="1"|unit=pcs
+materials[]|product_id=P005|material_name=Rolled oats|quantity_per_unit="60"|unit=g
+materials[]|product_id=P005|material_name=Honey|quantity_per_unit="20"|unit=g
+materials[]|product_id=P005|material_name=Peanut butter|quantity_per_unit="15"|unit=g
+materials[]|product_id=P005|material_name=Granola bar wrapper|quantity_per_unit="1"|unit=pcs

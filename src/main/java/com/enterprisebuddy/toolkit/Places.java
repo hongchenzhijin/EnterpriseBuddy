@@ -1,5 +1,8 @@
 package com.enterprisebuddy.toolkit;
 
+import com.enterprisebuddy.arrays.Bag;
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Json;
@@ -8,22 +11,17 @@ import com.enterprisebuddy.util.Web;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 
 /** Real nearby places from OpenStreetMap (no API key), cached in data/output/places. It only reads public map data. */
 public final class Places {
     private Places() {}
 
-    private static final Map<String, String> UA = Map.of("User-Agent", "EnterpriseBuddy-hackathon-demo/1.0 (student project; synthetic business)");
-    private static final List<String> OVERPASS = List.of("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+    private static final Dict<String, String> UA = Dict.map("User-Agent", "EnterpriseBuddy-hackathon-demo/1.0 (student project; synthetic business)");
+    private static final Seq<String> OVERPASS = Seq.of("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
             "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass-api.de/api/interpreter");
-    private static final Map<String, String[][]> KINDS = Map.of(
+    private static final Dict<String, String[][]> KINDS = Dict.map(
             "competitors", new String[][]{{"shop", "bakery|confectionery|pastry|deli"}, {"amenity", "cafe|fast_food|food_court"}, {"shop", "beverages|tea|coffee"}},
             "suppliers", new String[][]{{"shop", "wholesale|supermarket|convenience|greengrocer|butcher|bakery_supplies|kitchen|packaging|frozen_food"}, {"shop", "general|department_store"}});
     private static long lastCall;
@@ -43,7 +41,7 @@ public final class Places {
     public static D geocode(String query, String country) throws IOException {
         throttle();
         String url = "https://nominatim.openstreetmap.org/search?q=" + Py.quotePlus(query) + "&format=json&limit=1&addressdetails=1" + (country.isEmpty() ? "" : "&countrycodes=" + country);
-        if (!(Json.parse(Web.fetch(url, UA, null, 40, 2_000_000).text()) instanceof List<?> rows) || rows.isEmpty()) return null;
+        if (!(Json.parse(Web.fetch(url, UA, null, 40, 2_000_000).text()) instanceof Seq<?> rows) || rows.isEmpty()) return null;
         D r = (D) rows.get(0);
         return D.of("query", query, "name", r.get("display_name"), "lat", Py.flt(r.get("lat")), "lon", Py.flt(r.get("lon")));
     }
@@ -54,20 +52,20 @@ public final class Places {
     }
 
     private static String address(D t) {
-        List<String> parts = new ArrayList<>(List.of(t.s("addr:housenumber"), t.s("addr:street"), t.s("addr:suburb", t.s("addr:city")), t.s("addr:postcode")));
+        Seq<String> parts = new Seq<>(Seq.of(t.s("addr:housenumber"), t.s("addr:street"), t.s("addr:suburb", t.s("addr:city")), t.s("addr:postcode")));
         parts.removeIf(String::isEmpty);
         return parts.isEmpty() ? t.s("addr:full") : String.join(", ", parts);
     }
 
     public static Path cacheFile(String query, String kind, int radius) {
-        return Disk.path("data/output/places").resolve(slug(query) + "__" + kind + "__" + radius + ".json");
+        return Disk.path("data/output/places").resolve(slug(query) + "__" + kind + "__" + radius + ".txt");
     }
 
     /** Places near a named area; on failure the result has an "error". */
     public static D nearby(String query, String kind, int radius) {
         if (!KINDS.containsKey(kind)) throw new IllegalArgumentException("kind must be one of competitors, suppliers");
         Path cache = cacheFile(query, kind, radius);
-        if (Disk.exists(cache)) return Disk.json(cache);
+        if (Disk.exists(cache)) return Disk.doc(cache);
         D center;
         try {
             center = geocode(query, "my");
@@ -91,8 +89,8 @@ public final class Places {
             }
         }
         if (data == null) return D.of("query", query, "kind", kind, "center", center, "error", "Map search service unavailable: " + err);
-        List<D> places = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
+        Seq<D> places = new Seq<>();
+        Bag<String> seen = new Bag<>();
         for (D e : data.onlyDicts("elements")) {
             D t = e.d("tags"), c = e.get("lat") == null ? e.d("center") : e;
             if (c.get("lat") == null || !t.b("name")) continue;
@@ -111,7 +109,7 @@ public final class Places {
         D result = D.of("query", query, "kind", kind, "radius_m", radius, "center", center, "count", places.size(), "by_category", sorted,
                 "independent_count", places.stream().filter(p -> !p.b("brand")).count(), "source", "OpenStreetMap contributors (Nominatim + Overpass API)", "places", places,
                 "retrieved_at", Py.fmt(Py.now(), "yyyy-MM-dd'T'HH:mm:ss"));
-        Disk.write(cache, Json.pretty(result));
+        Disk.save(cache, result);
         return result;
     }
 }

@@ -1,5 +1,7 @@
 package com.enterprisebuddy.util;
 
+import com.enterprisebuddy.arrays.Seq;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -7,10 +9,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
-import java.util.List;
 
-/** File locations, text/JSON/CSV reading and atomic writing. */
+/** File locations, reading and writing the .txt data files, and atomic writing. */
 public final class Disk {
     private Disk() {}
 
@@ -92,6 +92,15 @@ public final class Disk {
         }
     }
 
+    /** Deletes a folder and everything in it. */
+    public static void deleteTree(Path dir) {
+        for (Path p : glob(dir, "*")) {
+            if (Files.isDirectory(p)) deleteTree(p);
+            else delete(p);
+        }
+        delete(dir);
+    }
+
     public static void copy(Path a, Path b) {
         try {
             Files.createDirectories(b.getParent());
@@ -111,8 +120,8 @@ public final class Disk {
     }
 
     /** Files in a folder whose name matches a glob, sorted by name; empty when the folder is missing. */
-    public static List<Path> glob(Path dir, String pattern) {
-        List<Path> out = new ArrayList<>();
+    public static Seq<Path> glob(Path dir, String pattern) {
+        Seq<Path> out = new Seq<>();
         if (!Files.isDirectory(dir)) return out;
         try (var ds = Files.newDirectoryStream(dir, pattern)) {
             ds.forEach(out::add);
@@ -136,27 +145,44 @@ public final class Disk {
         return (a.startsWith(home) ? home : ROOT).relativize(a).toString().replace('\\', '/');
     }
 
-    public static D json(Path p) {
-        return Json.obj(text(p));
+    /** The record in a .txt data file (see {@link Lines}). */
+    public static D doc(Path p) {
+        if (Lines.read(text(p)) instanceof D d) return d;
+        throw new IllegalArgumentException("not a record file: " + p.getFileName());
     }
 
-    /** The JSON object in a file, or an empty one when the file is missing. */
-    public static D jsonOr(Path p) {
-        return exists(p) ? json(p) : new D();
+    /** The record in a file, or an empty one when the file is missing. */
+    public static D docOr(Path p) {
+        return exists(p) ? doc(p) : new D();
     }
 
-    // ------------------------------------------------------------ CSV
+    /** Saves a D or a list, one record on each line. */
+    public static void save(Path p, Object value) {
+        write(p, Lines.write(value));
+    }
+
+    /** Every file below a folder, sorted by path. */
+    public static Seq<Path> walk(Path dir) {
+        Seq<Path> out = new Seq<>();
+        for (Path p : glob(dir, "*")) {
+            if (Files.isDirectory(p)) out.addAll(walk(p));
+            else out.add(p);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------ tables: a line of column names, then one line of values for each row
     /** Rows as header -> value. A short row has null for its missing cells; an absent file gives no rows. */
-    public static List<D> csv(Path p) {
-        return exists(p) ? csvText(text(p)) : new ArrayList<>();
+    public static Seq<D> table(Path p) {
+        return exists(p) ? tableText(text(p)) : new Seq<>();
     }
 
-    public static List<D> csvText(String text) {
-        List<D> out = new ArrayList<>();
-        List<List<String>> rows = csvRows(text);
+    public static Seq<D> tableText(String text) {
+        Seq<D> out = new Seq<>();
+        Seq<Seq<String>> rows = tableRows(text);
         if (rows.isEmpty()) return out;
-        List<String> head = rows.get(0);
-        for (List<String> r : rows.subList(1, rows.size())) {
+        Seq<String> head = rows.get(0);
+        for (Seq<String> r : rows.subList(1, rows.size())) {
             if (r.size() == 1 && r.get(0).isEmpty()) continue;
             D d = new D();
             for (int i = 0; i < head.size(); i++) d.put(head.get(i), i < r.size() ? r.get(i) : null);
@@ -165,9 +191,9 @@ public final class Disk {
         return out;
     }
 
-    public static List<List<String>> csvRows(String t) {
-        List<List<String>> rows = new ArrayList<>();
-        List<String> row = new ArrayList<>();
+    public static Seq<Seq<String>> tableRows(String t) {
+        Seq<Seq<String>> rows = new Seq<>();
+        Seq<String> row = new Seq<>();
         StringBuilder cell = new StringBuilder();
         boolean quoted = false, any = false;
         for (int i = 0; i < t.length(); i++) {
@@ -190,7 +216,7 @@ public final class Disk {
                 row.add(cell.toString());
                 cell.setLength(0);
                 rows.add(row);
-                row = new ArrayList<>();
+                row = new Seq<>();
                 any = false;
             } else {
                 cell.append(c);
@@ -204,7 +230,7 @@ public final class Disk {
         return rows;
     }
 
-    public static String csvLine(List<?> cells) {
+    public static String tableLine(Seq<?> cells) {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < cells.size(); i++) {
             String v = Py.s(cells.get(i));
@@ -214,12 +240,12 @@ public final class Disk {
         return b.append('\n').toString();
     }
 
-    public static void writeCsv(Path p, List<String> columns, List<D> rows) {
-        StringBuilder b = new StringBuilder(csvLine(columns));
+    public static void writeTable(Path p, Seq<String> columns, Seq<D> rows) {
+        StringBuilder b = new StringBuilder(tableLine(columns));
         for (D r : rows) {
-            List<Object> cells = new ArrayList<>();
+            Seq<Object> cells = new Seq<>();
             for (String c : columns) cells.add(r.get(c));
-            b.append(csvLine(cells));
+            b.append(tableLine(cells));
         }
         write(p, b.toString());
     }

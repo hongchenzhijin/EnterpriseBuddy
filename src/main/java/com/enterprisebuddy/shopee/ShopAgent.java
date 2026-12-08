@@ -1,5 +1,10 @@
 package com.enterprisebuddy.shopee;
 
+import com.enterprisebuddy.arrays.Bag;
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.Pair;
+import com.enterprisebuddy.arrays.SafeDict;
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.shopee.Sim.ShopeeError;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
@@ -7,30 +12,23 @@ import com.enterprisebuddy.util.Json;
 import com.enterprisebuddy.util.Py;
 import com.enterprisebuddy.util.Space;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 
 import static com.enterprisebuddy.shopee.Modules.rm;
 
 /**
  * The Shopee agent's approval queue. Nothing is written to the shop until the owner approves a proposal (or sets that action type to
  * auto). On approval the action is re-checked against live data, executed, read back to verify, and logged. Settings, proposals and
- * the log live in data/shopee/agent.json.
+ * the log live in data/shopee/agent.txt.
  */
 public final class ShopAgent {
     private ShopAgent() {}
 
     private static final String SOURCE = "enterprise_buddy_agent";
-    private static final Map<String, List<String>> EDITABLE = Map.of("send_chat_message", List.of("text"), "reply_comment", List.of("comment"), "update_item", List.of("item_name", "description"),
-            "offer_partial_refund", List.of("amount"), "update_price", List.of("price"), "update_stock", List.of("add"), "dispute_return", List.of("reason"));
-    private static final Space.Own<Map<String, D>> CACHE = new Space.Own<>(ConcurrentHashMap::new);
+    private static final Dict<String, Seq<String>> EDITABLE = Dict.ofEntries(Pair.of("send_chat_message", Seq.of("text")), Pair.of("reply_comment", Seq.of("comment")),
+            Pair.of("update_item", Seq.of("item_name", "description")), Pair.of("offer_partial_refund", Seq.of("amount")), Pair.of("update_price", Seq.of("price")), Pair.of("update_stock", Seq.of("add")),
+            Pair.of("dispute_return", Seq.of("reason")));
+    private static final Space.Own<Dict<String, D>> CACHE = new Space.Own<>(SafeDict::new);
 
     private static double time() {
         return System.currentTimeMillis() / 1000.0;
@@ -38,8 +36,8 @@ public final class ShopAgent {
 
     // ------------------------------------------------------------ store
     private static D load() {
-        D d = Disk.jsonOr(Disk.path("data/shopee/agent.json")), s = d.dd("settings"), policy = new D();
-        for (String k : List.of("ship_orders", "handle_buyer_cancellation", "update_price", "update_stock", "update_item", "boost_item", "unlist_item", "send_chat_message", "reply_comment", "accept_return", "offer_partial_refund",
+        D d = Disk.docOr(Disk.path("data/shopee/agent.txt")), s = d.dd("settings"), policy = new D();
+        for (String k : Seq.of("ship_orders", "handle_buyer_cancellation", "update_price", "update_stock", "update_item", "boost_item", "unlist_item", "send_chat_message", "reply_comment", "accept_return", "offer_partial_refund",
                 "dispute_return")) policy.put(k, "approval");
         D th = D.of("ship_deadline_hours", 24, "stuck_tracking_hours", 48, "target_margin", 0.25, "min_margin", 0.1, "sales_drop_pct", 30, "conversion_drop_pct", 30, "rating_drop", 0.3, "max_price_change_pct", 20);
         policy.putAll(s.d("policy"));
@@ -53,9 +51,9 @@ public final class ShopAgent {
 
     private static void save(D d) {
         double old = time() - 14 * Sim.DAY;
-        List<D> keep = d.ds("proposals").stream().filter(p -> p.s("status").equals("pending") || p.f("updated_at") > old).toList();
+        Seq<D> keep = d.ds("proposals").stream().filter(p -> p.s("status").equals("pending") || p.f("updated_at") > old).toList();
         d.set("proposals", Py.last(keep, 600), "log", Py.last(d.ds("log"), 400));
-        Disk.write(Disk.path("data/shopee/agent.json"), Json.pretty(d));
+        Disk.save(Disk.path("data/shopee/agent.txt"), d);
     }
 
     private static void log(D d, String kind, String text, String by) {
@@ -69,7 +67,7 @@ public final class ShopAgent {
     public static synchronized D updateSettings(D patch) {
         D d = load(), s = d.d("settings"), policy = patch.d("policy"), th = patch.d("thresholds");
         if (patch.get("lead_time_days") != null) s.put("lead_time_days", Math.max(1, Math.min(60, Py.intg(patch.get("lead_time_days")))));
-        for (String k : policy.keySet()) if (s.d("policy").containsKey(k) && List.of("approval", "auto", "disabled").contains(policy.s(k))) s.d("policy").put(k, policy.s(k));
+        for (String k : policy.keySet()) if (s.d("policy").containsKey(k) && Seq.of("approval", "auto", "disabled").contains(policy.s(k))) s.d("policy").put(k, policy.s(k));
         for (String k : th.keySet()) if (s.d("thresholds").containsKey(k)) s.d("thresholds").put(k, Py.flt(th.get(k)));
         save(d);
         return s;
@@ -80,25 +78,25 @@ public final class ShopAgent {
      * Dedupes by key, refreshes pending ones (never overwriting the owner's edits), expires what the module no longer emits, and
      * respects rejections for the rest of the simulated day.
      */
-    private static void sync(String module, List<D> drafts) {
-        List<String> auto = new ArrayList<>();
+    private static void sync(String module, Seq<D> drafts) {
+        Seq<String> auto = new Seq<>();
         synchronized (ShopAgent.class) {
             D d = load(), policy = d.d("settings").d("policy");
             String day = Sim.dateKey(Sim.now());
-            Set<String> keys = new HashSet<>();
+            Bag<String> keys = new Bag<>();
             for (D dr : drafts) {
                 String k = dr.s("dedupe_key"), mode = policy.s(dr.s("action_type"));
                 keys.add(k);
                 if (d.d("rejected").s(k).equals(day) || mode.equals("disabled")) continue;
-                List<D> same = d.ds("proposals").stream().filter(p -> p.s("dedupe_key").equals(k)).toList();
+                Seq<D> same = d.ds("proposals").stream().filter(p -> p.s("dedupe_key").equals(k)).toList();
                 D cur = same.stream().filter(p -> p.s("status").equals("pending")).findFirst().orElse(null);
                 if (cur != null) {
                     D params = new D(dr.d("params"));
                     for (String f : cur.strs("edited_fields")) if (cur.d("params").containsKey(f)) params.put(f, cur.d("params").get(f));
-                    for (String f : List.of("title", "target", "expected_impact", "rationale", "evidence", "risk", "drafted_by", "sensitive")) cur.put(f, dr.get(f));
+                    for (String f : Seq.of("title", "target", "expected_impact", "rationale", "evidence", "risk", "drafted_by", "sensitive")) cur.put(f, dr.get(f));
                     cur.set("params", params, "updated_at", time());
-                } else if (same.stream().noneMatch(p -> List.of("executed", "running").contains(p.s("status")) && p.f("updated_at") > time() - 600)) {
-                    cur = dr.with("id", "SP" + Py.hex(8), "module", module, "status", "pending", "created_at", time(), "updated_at", time(), "sim_created", Sim.now(), "edited_fields", new ArrayList<>());
+                } else if (same.stream().noneMatch(p -> Seq.of("executed", "running").contains(p.s("status")) && p.f("updated_at") > time() - 600)) {
+                    cur = dr.with("id", "SP" + Py.hex(8), "module", module, "status", "pending", "created_at", time(), "updated_at", time(), "sim_created", Sim.now(), "edited_fields", new Seq<>());
                     d.ll("proposals").add(cur);
                 }
                 if (cur != null && mode.equals("auto") && !cur.b("sensitive")) auto.add(cur.s("id"));
@@ -113,10 +111,10 @@ public final class ShopAgent {
     }
 
     /** status and module may be null for any. Pending ones come first, then the newest. */
-    public static List<D> proposals(String status, String module) {
-        List<D> out;
+    public static Seq<D> proposals(String status, String module) {
+        Seq<D> out;
         synchronized (ShopAgent.class) {
-            out = new ArrayList<>(load().ds("proposals"));
+            out = new Seq<>(load().ds("proposals"));
         }
         out.removeIf(p -> status != null && !p.s("status").equals(status) || module != null && !p.s("module").equals(module));
         out.sort(Comparator.comparing((D p) -> !p.s("status").equals("pending")).thenComparing(p -> -p.f("updated_at")));
@@ -132,7 +130,7 @@ public final class ShopAgent {
     private static String stale(String type, D p) {
         switch (type) {
             case "ship_orders" -> {
-                List<String> ok = p.strs("order_sn_list").stream().filter(sn -> orderIs(sn, "READY_TO_SHIP")).toList();
+                Seq<String> ok = p.strs("order_sn_list").stream().filter(sn -> orderIs(sn, "READY_TO_SHIP")).toList();
                 if (ok.isEmpty()) return "None of these orders are ready to ship any more.";
                 p.put("order_sn_list", ok);
             }
@@ -164,7 +162,7 @@ public final class ShopAgent {
         String sn = p.s("return_sn");
         switch (type) {
             case "ship_orders" -> {
-                List<String> sns = p.strs("order_sn_list"), bad = new ArrayList<>();
+                Seq<String> sns = p.strs("order_sn_list"), bad = new Seq<>();
                 for (String o : sns) {
                     Sim.ship(o, SOURCE, "pickup");
                     if (!orderIs(o, "PROCESSED")) bad.add(o);
@@ -173,18 +171,19 @@ public final class ShopAgent {
             }
             case "handle_buyer_cancellation" -> {
                 String st = Sim.handleCancellation(p.s("order_sn"), p.s("operation", "ACCEPT"), SOURCE);
-                return new Outcome("Order " + p.s("order_sn") + " is now " + st + ".", List.of("CANCELLED", "READY_TO_SHIP").contains(st));
+                return new Outcome("Order " + p.s("order_sn") + " is now " + st + ".", Seq.of("CANCELLED", "READY_TO_SHIP").contains(st));
             }
             case "update_price" -> {
                 Sim.updatePrice(id, p.ds("price_list"), SOURCE);
-                Map<Long, Double> live = Sim.models(id).stream().collect(Collectors.toMap(m -> m.lng("model_id"), m -> m.f("price")));
-                return new Outcome("Prices now " + p.ds("price_list").stream().limit(4).map(x -> rm(live.get(x.lng("model_id")))).collect(Collectors.joining(", ")) + ".",
+                Dict<Long, Double> live = new Dict<>();
+                for (D m : Sim.models(id)) live.put(m.lng("model_id"), m.f("price"));
+                return new Outcome("Prices now " + p.ds("price_list").stream().limit(4).map(x -> rm(live.get(x.lng("model_id")))).join(", ") + ".",
                         p.ds("price_list").stream().allMatch(x -> Math.abs(live.get(x.lng("model_id")) - x.f("original_price")) < 0.011));
             }
             case "update_stock" -> {
-                int before = Sim.models(id).stream().mapToInt(m -> m.i("stock")).sum(), add = p.ds("stock_list").stream().mapToInt(x -> x.i("add")).sum();
+                int before = Sim.models(id).stream().sumInt(m -> m.i("stock")), add = p.ds("stock_list").stream().sumInt(x -> x.i("add"));
                 Sim.updateStock(id, p.ds("stock_list").stream().map(x -> D.of("model_id", x.get("model_id"), "add", x.i("add"))).toList(), SOURCE);
-                return new Outcome("Added " + add + " units.", Sim.models(id).stream().mapToInt(m -> m.i("stock")).sum() == before + add);
+                return new Outcome("Added " + add + " units.", Sim.models(id).stream().sumInt(m -> m.i("stock")) == before + add);
             }
             case "update_item" -> {
                 Sim.updateItem(id, D.of("item_name", p.get("item_name"), "description", p.get("description")), SOURCE);
@@ -230,7 +229,7 @@ public final class ShopAgent {
     }
 
     private static void edit(D proposal, D params, D edits) {
-        for (String f : EDITABLE.getOrDefault(proposal.s("action_type"), List.of())) {
+        for (String f : EDITABLE.getOrDefault(proposal.s("action_type"), Seq.of())) {
             Object v = edits.get(f);
             if (v == null || "".equals(v)) continue;
             if (f.equals("price")) for (D x : params.ds("price_list")) x.put("original_price", Py.flt(v));
@@ -308,11 +307,11 @@ public final class ShopAgent {
     }
 
     public static D overview() {
-        List<D> pend = proposals("pending", null), log;
+        Seq<D> pend = proposals("pending", null), log;
         synchronized (ShopAgent.class) {
-            log = new ArrayList<>(Py.last(load().ds("log"), 40));
+            log = new Seq<>(Py.last(load().ds("log"), 40));
         }
-        Collections.reverse(log);
+        log.reverse();
         return D.of("shop", Sim.shopInfo(), "performance", Sim.performance(), "sim", Sim.state(), "modules", Modules.LIST.stream().map(m -> m.with("pending", pend.stream().filter(p -> p.s("module").equals(m.s("id"))).count(),
                 "headline", CACHE.get().getOrDefault(m.s("id"), new D()).s("headline"))).toList(), "pending", pend.size(), "sensitive", pend.stream().filter(p -> p.b("sensitive")).count(), "log", log);
     }
@@ -321,7 +320,7 @@ public final class ShopAgent {
     public static String brief(String module) {
         ShopData data = ShopData.load();
         D perf = data.perf;
-        List<String> out = new ArrayList<>(List.of("Shopee shop UrbanNest Lifestyle — simulated time " + Sim.stamp(data.now, "EEE dd MMM HH:mm") + ". Rating " + perf.s("shop_rating") + "★, chat response " + perf.s("chat_response_rate")
+        Seq<String> out = new Seq<>(Seq.of("Shopee shop UrbanNest Lifestyle — simulated time " + Sim.stamp(data.now, "EEE dd MMM HH:mm") + ". Rating " + perf.s("shop_rating") + "★, chat response " + perf.s("chat_response_rate")
                 + "%, late shipment " + perf.s("late_shipment_rate") + "%, preparation " + perf.s("preparation_time_days") + " days."));
         for (D m : Modules.LIST) {
             if (module != null && !module.equals(m.s("id"))) continue;
@@ -330,7 +329,7 @@ public final class ShopAgent {
             for (D k : rep.ds("kpis")) out.add("- " + k.s("label") + ": " + k.s("value"));
             for (D f : Py.first(rep.ds("findings"), 6)) out.add("- [" + f.s("severity") + "] " + f.s("title") + " — " + f.s("detail"));
         }
-        List<D> pend = proposals("pending", module);
+        Seq<D> pend = proposals("pending", module);
         if (!pend.isEmpty()) out.add("\nPending proposals the owner can approve (use `shopee-approve <id>` as execute_command):");
         for (D p : Py.first(pend, 15)) out.add("- " + p.s("id") + " [" + p.s("module") + (p.b("sensitive") ? ", sensitive" : "") + "] " + p.s("title") + " — " + Py.cut(p.s("expected_impact"), 160));
         out.add("[evidence] data/shopee/shopee.db");

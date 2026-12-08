@@ -1,13 +1,12 @@
 package com.enterprisebuddy.agent;
 
+import com.enterprisebuddy.arrays.Bag;
+import com.enterprisebuddy.arrays.SafeSeq;
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Json;
+import com.enterprisebuddy.util.Lines;
 import com.enterprisebuddy.util.Py;
-
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * One owner request from question to result. The map holds what the page sees and what is saved; the fields exist only while
@@ -21,18 +20,18 @@ public final class Run extends D {
     /** Everything the agent was shown, for the number check. */
     final StringBuilder seen = new StringBuilder();
     /** Web pages it really read: the plan's sources. */
-    final Set<String> pages = new LinkedHashSet<>();
+    final Bag<String> pages = new Bag<>();
 
     public Run() {
-        put("events", new CopyOnWriteArrayList<>());
-        put("steps", new CopyOnWriteArrayList<>());
+        put("events", new SafeSeq<>());
+        put("steps", new SafeSeq<>());
     }
 
     /** A run loaded from disk. */
     Run(D saved) {
         super(saved);
-        put("events", new CopyOnWriteArrayList<>(saved.l("events")));
-        put("steps", new CopyOnWriteArrayList<>(saved.l("steps")));
+        put("events", new SafeSeq<>(saved.l("events")));
+        put("steps", new SafeSeq<>(saved.l("steps")));
     }
 
     @Override
@@ -69,8 +68,9 @@ public final class Run extends D {
         return Json.dumps(this);
     }
 
-    synchronized String pretty() {
-        return Json.pretty(this);
+    /** How a run is saved. */
+    synchronized String lines() {
+        return Lines.write(this);
     }
 
     public String id() {
@@ -89,7 +89,7 @@ public final class Run extends D {
         return d("plan");
     }
 
-    public List<D> events() {
+    public Seq<D> events() {
         return ds("events");
     }
 

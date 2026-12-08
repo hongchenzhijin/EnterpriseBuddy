@@ -1,0 +1,15 @@
+# CAMPAIGN PLAN - FR-03
+
+**DRAFT ONLY - nothing is posted automatically.**
+
+Posting times are general guidelines, not based on engagement data. Prices/offers are omitted unless sourced from configured files.
+
+| day | platform | draft |
+|---|---|---|
+| Monday | Instagram post | [draft](social_posts/01_monday.txt) |
+| Tuesday | Instagram story | [draft](social_posts/02_tuesday.txt) |
+| Wednesday | TikTok script | [draft](social_posts/03_wednesday.txt) |
+| Thursday | Facebook campus group | [draft](social_posts/04_thursday.txt) |
+| Friday | WhatsApp Status | [draft](social_posts/05_friday.txt) |
+
+No fake reviews, fake engagement, unsupported health claims, or automatic posting.

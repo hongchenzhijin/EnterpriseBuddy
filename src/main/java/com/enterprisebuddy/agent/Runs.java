@@ -1,5 +1,10 @@
 package com.enterprisebuddy.agent;
 
+import com.enterprisebuddy.arrays.Bag;
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.SafeDict;
+import com.enterprisebuddy.arrays.Flow;
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.console.AppData;
 import com.enterprisebuddy.console.Inbox;
 import com.enterprisebuddy.console.Settings;
@@ -10,26 +15,18 @@ import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Env;
 import com.enterprisebuddy.util.Json;
+import com.enterprisebuddy.util.Lines;
 import com.enterprisebuddy.util.Py;
 import com.enterprisebuddy.util.Space;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
-import java.util.concurrent.SynchronousQueue;
-import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
-import java.util.stream.Collectors;
 
 import static com.enterprisebuddy.util.Py.cut;
 import static com.enterprisebuddy.util.Py.f2;
@@ -43,49 +40,45 @@ public final class Runs {
 
     public static final int MAX_PARALLEL = Math.max(1, Env.num("ENTERPRISE_BUDDY_MAX_PARALLEL", 4));
     private static final int TIMEOUT_S = Env.num("ENTERPRISE_BUDDY_AGENT_TIMEOUT", 300), MAX_TURNS = Env.num("ENTERPRISE_BUDDY_AGENT_MAX_TURNS", 30);
-    private static final Space.Own<Map<String, Run>> RUNS = new Space.Own<>(ConcurrentHashMap::new);
+    private static final Space.Own<Dict<String, Run>> RUNS = new Space.Own<>(SafeDict::new);
     private static final int MAX_ACTIONS = 8;
     private static final Space.Own<Semaphore> SLOTS = new Space.Own<>(() -> new Semaphore(MAX_PARALLEL));
     private static final Space.Own<Object> ACTION_LOCK = new Space.Own<>(Object::new);  // app actions from parallel runs change the owner's data one at a time
     public static final Space.Own<Object> EXEC_LOCK = new Space.Own<>(Object::new);     // approved toolkit commands write shared files: one at a time
-    /** Background work; each job stays in the space of whoever started it. */
-    public static final ExecutorService POOL = new ThreadPoolExecutor(0, Integer.MAX_VALUE, 60, TimeUnit.SECONDS, new SynchronousQueue<>(), r -> {
+    private static final Executor THREADS = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "worker");
         t.setDaemon(true);
         return t;
-    }) {
-        @Override
-        public void execute(Runnable r) {
-            super.execute(Space.carry(r));
-        }
-    };
-    private static final Set<String> TARGETS = Set.of("record_sale", "dashboard", "requests", "orders", "customers", "automations", "roadmap", "map", "suppliers", "settings", "shop", "shop_menu",
+    });
+    /** Background work; each job stays in the space of whoever started it. */
+    public static final Executor POOL = r -> THREADS.execute(Space.carry(r));
+    private static final Bag<String> TARGETS = Bag.of("record_sale", "dashboard", "requests", "orders", "customers", "automations", "roadmap", "map", "suppliers", "settings", "shop", "shop_menu",
             "money", "inventory", "daily", "whatsapp", "instagram", "linkedin");
 
     public static void audit(Object... kv) {
-        Disk.append(Disk.path("data/output/console_audit.jsonl"), Json.dumps(D.of("at", Py.iso()).set(kv)) + "\n");
+        Disk.append(Disk.path("data/output/console_audit.txt"), Lines.record(D.of("at", Py.iso()).set(kv)) + "\n");
     }
 
     public static Run get(String id) {
         return RUNS.get().get(id);
     }
 
-    public static List<Run> all() {
-        return new ArrayList<>(RUNS.get().values());
+    public static Seq<Run> all() {
+        return new Seq<>(RUNS.get().values());
     }
 
-    public static List<Run> live() {
+    public static Seq<Run> live() {
         return all().stream().filter(Run::live).sorted(Comparator.comparing(Run::id)).toList();
     }
 
     private static void save(Run run) {
-        Disk.write(Disk.path("data/output/console_runs/" + run.id() + ".json"), run.pretty());
+        Disk.write(Disk.path("data/output/console_runs/" + run.id() + ".txt"), run.lines());
     }
 
     /** Runs saved before a restart; the ones that were still working are marked as interrupted. */
     public static void loadSaved() {
-        for (Path p : Disk.glob(Disk.path("data/output/console_runs"), "*.json")) {
-            D saved = Disk.jsonOr(p);
+        for (Path p : Disk.glob(Disk.path("data/output/console_runs"), "*.txt")) {
+            D saved = Disk.docOr(p);
             if (!saved.b("run_id")) continue;
             Run run = new Run(saved);
             if (run.live()) {
@@ -115,7 +108,7 @@ public final class Runs {
         RUNS.get().put(run.id(), run);
         Workspace.addTurn(conv.s("id"), run.id(), text);
         save(run);
-        POOL.submit(() -> work(run));
+        POOL.execute(() -> work(run));
         return new Started(run, waiting);
     }
 
@@ -222,7 +215,7 @@ public final class Runs {
         D plan = enrich(run, raw);
         boolean asked = run.s("request").startsWith("Find suppliers for the step");
         boolean propose = run.s("mode").equals("ask_me") || plan.b("plan_items") && !asked && !run.s("mode").equals("auto");  // the owner clicks Do it
-        List<D> held = new ArrayList<>(), posts = Py.first(raw.l("app_actions"), MAX_ACTIONS).stream().filter(a -> a instanceof D d && d.s("type").equals("create_post")).map(a -> (D) a).toList();
+        Seq<D> held = new Seq<>(), posts = Py.first(raw.l("app_actions"), MAX_ACTIONS).stream().filter(a -> a instanceof D d && d.s("type").equals("create_post")).map(a -> (D) a).toList();
         if (!propose && !posts.isEmpty()) {
             run.push("tool", Muse.ready() ? "Muse is drawing the photo for your post (about half a minute)" : "Making the poster for your post", "department", "Marketing");
             Social.drawFor(run.bid(), posts, Social.DRAW_S);
@@ -273,7 +266,7 @@ public final class Runs {
 
             @Override
             public void result(String dept, String what, String text, boolean denied) {
-                List<String> evidence = Py.findall("\\[evidence\\]\\s*(\\S+)", text);
+                Seq<String> evidence = Py.findall("\\[evidence\\]\\s*(\\S+)", text);
                 run.seen.append(text).append('\n');
                 if (what.startsWith("read web page: ") && text.startsWith("Text of ")) run.pages.add(what.substring(15).trim());
                 run.push(denied ? "denied" : "result", cut(text, 4000), "department", dept, "evidence", evidence);
@@ -286,7 +279,7 @@ public final class Runs {
 
     /** The last complete JSON block in the agent's answer; null when there is none. */
     static D planJson(String text) {
-        List<String> blocks = Py.findall("(?s)```json\\s*(\\{.*?\\})\\s*```", text);
+        Seq<String> blocks = Py.findall("(?s)```json\\s*(\\{.*?\\})\\s*```", text);
         Matcher m = Py.find("(?s)(\\{\\s*\"(?:understanding|plan_items)\".*\\})", text);
         if (m != null) blocks.add(0, m.group(1));
         for (int i = blocks.size() - 1; i >= 0; i--) {
@@ -312,32 +305,32 @@ public final class Runs {
         if (at >= 0) raw = body.substring(at).strip();
         else for (String p : body.split("\n\n")) if (!p.isBlank()) raw = p.strip();
         raw = cut(raw, 5000);
-        String kept = raw.lines().filter(l -> !Py.full(NARRATION, l.strip().replaceAll("^[*_ ]+", ""))).collect(Collectors.joining("\n"));
+        String kept = Flow.lines(raw).filter(l -> !Py.full(NARRATION, l.strip().replaceAll("^[*_ ]+", ""))).join("\n");
         kept = Py.sub("\\n{3,}", "\n\n", kept).strip();
         return kept.isEmpty() ? raw : kept;
     }
 
-    public record Budget(Map<String, D> orders, double budget, double paid) {
+    public record Budget(Dict<String, D> orders, double budget, double paid) {
         double left() {
             return budget - paid;
         }
     }
 
     public static Budget budget() {
-        List<D> pos = Disk.jsonOr(Disk.path("data/output/purchase_orders.json")).ds("purchase_orders");
-        Map<String, D> by = new LinkedHashMap<>();
+        Seq<D> pos = Disk.docOr(Disk.path("data/output/purchase_orders.txt")).ds("purchase_orders");
+        Dict<String, D> by = new Dict<>();
         pos.forEach(p -> by.put(p.s("order_id"), p));
-        return new Budget(by, pos.isEmpty() ? 0 : pos.get(0).f("purchasing_budget"), Py.round(pos.stream().filter(p -> List.of("paid", "received").contains(p.s("status"))).mapToDouble(p -> p.f("total")).sum(), 2));
+        return new Budget(by, pos.isEmpty() ? 0 : pos.get(0).f("purchasing_budget"), Py.round(pos.stream().filter(p -> Seq.of("paid", "received").contains(p.s("status"))).mapToDouble(p -> p.f("total")).sum(), 2));
     }
 
-    public static List<D> guides() {
-        return Disk.jsonOr(Disk.path("data/guides/guides.json")).ds("guides");
+    public static Seq<D> guides() {
+        return Disk.docOr(Disk.path("data/guides/guides.txt")).ds("guides");
     }
 
     /** Guides the agent named; otherwise the ones whose keywords appear in the text. */
-    private static List<String> matchGuides(String text, List<?> explicit) {
-        List<D> all = guides();
-        List<String> ids = all.stream().map(g -> g.s("id")).filter(explicit::contains).limit(3).toList();
+    private static Seq<String> matchGuides(String text, Seq<?> explicit) {
+        Seq<D> all = guides();
+        Seq<String> ids = all.stream().map(g -> g.s("id")).filter(explicit::contains).limit(3).toList();
         String t = text.toLowerCase(Locale.ROOT);
         return !ids.isEmpty() ? ids : all.stream().filter(g -> g.strs("keywords").stream().anyMatch(t::contains)).map(g -> g.s("id")).limit(3).toList();
     }
@@ -346,23 +339,23 @@ public final class Runs {
         return D.of("check", name, "ok", ok, "detail", detail);
     }
 
-    private static String verdict(List<D> checks) {
+    private static String verdict(Seq<D> checks) {
         return checks.stream().allMatch(c -> c.b("ok")) ? "PASSED" : "FAILED";
     }
 
-    private static List<String> argv(String command) {
+    private static Seq<String> argv(String command) {
         try {
             return Toolkit.split(command);
         } catch (IllegalArgumentException e) {
-            return List.of();
+            return Seq.of();
         }
     }
 
-    /** Attaches costs from purchase_orders.json and runs the console's own checks on the agent's plan. */
+    /** Attaches costs from purchase_orders.txt and runs the console's own checks on the agent's plan. */
     static D enrich(Run run, D raw) {
         Budget b = budget();
-        List<D> items = new ArrayList<>(), checks = new ArrayList<>();
-        Set<String> ids = new HashSet<>(), paying = new HashSet<>();
+        Seq<D> items = new Seq<>(), checks = new Seq<>();
+        Bag<String> ids = new Bag<>(), paying = new Bag<>();
         double spend = 0;
         for (D in : raw.onlyDicts("plan_items")) {
             D it = new D(in);
@@ -370,9 +363,9 @@ public final class Runs {
             while (!ids.add(id)) id += "b";  // approvals are per id, so every id must be different
             String cmd = Py.sub("^(toolkit|enterprise-buddy)\\s+", "", it.s("execute_command").trim());
             it.set("item_id", id, "execute_command", cmd.isEmpty() || cmd.equals("null") ? null : cmd, "cost_myr", null, "status", Py.truthy(it.get("requires_approval", true)) ? "awaiting_approval" : "draft_ready",
-                    "evidence", new ArrayList<>(it.l("evidence").stream().filter(String.class::isInstance).toList()));
+                    "evidence", new Seq<>(it.l("evidence").stream().filter(String.class::isInstance).toList()));
             if (it.b("execute_command")) {
-                List<String> argv = argv(cmd);
+                Seq<String> argv = argv(cmd);
                 if (!Toolkit.approvable(argv)) {
                     it.set("execute_command", null, "risk_or_note", it.s("risk_or_note") + " [console: command not allowed — '" + cmd + "' is not an approval-only toolkit command; manual action]");
                 } else if (argv.size() == 3 && argv.get(1).equals("mark-paid")) {
@@ -380,19 +373,19 @@ public final class Runs {
                     String po = argv.get(2);
                     D order = b.orders().get(po);
                     if (order == null || !paying.add(po)) {
-                        checks.add(check(id + " PO exists", false, order == null ? po + " not in purchase_orders.json" : po + " is paid by two steps"));
+                        checks.add(check(id + " PO exists", false, order == null ? po + " not in purchase_orders.txt" : po + " is paid by two steps"));
                         it.put("execute_command", null);
                     } else {
                         it.put("cost_myr", order.get("total"));
-                        it.ll("evidence").add("data/output/po/" + po + ".md");
-                        checks.add(check(id + " cost = PO total", true, po + " total MYR " + order.s("total") + " from purchase_orders.json"));
-                        checks.add(check(id + " PO payable", List.of("draft", "approved", "ready_to_pay").contains(order.s("status")) && !order.b("over_budget"),
+                        it.ll("evidence").add("data/output/po/" + po + ".txt");
+                        checks.add(check(id + " cost = PO total", true, po + " total MYR " + order.s("total") + " from purchase_orders.txt"));
+                        checks.add(check(id + " PO payable", Seq.of("draft", "approved", "ready_to_pay").contains(order.s("status")) && !order.b("over_budget"),
                                 "status " + order.s("status") + ", over_budget " + order.b("over_budget")));
                         spend += order.f("total");
                     }
                 }
             }
-            it.put("guide_ids", matchGuides(it.s("title") + " " + it.s("execute_command"), it.b("guide_ids") ? it.l("guide_ids") : it.b("guide_id") ? List.of(it.get("guide_id")) : List.of()));
+            it.put("guide_ids", matchGuides(it.s("title") + " " + it.s("execute_command"), it.b("guide_ids") ? it.l("guide_ids") : it.b("guide_id") ? Seq.of(it.get("guide_id")) : Seq.of()));
             it.put("sources", it.strs("sources").stream().filter(u -> Py.search("^https?://", u)).limit(6).toList());
             items.add(it);
         }
@@ -402,35 +395,35 @@ public final class Runs {
         }
         boolean injection = raw.b("injection_attempt") || Py.search(INJECTION, run.s("request"));
         if (injection) audit("action", "prompt_injection_flagged", "run_id", run.id(), "request", run.s("request"));
-        List<D> advice = raw.onlyDicts("general_advice");
+        Seq<D> advice = raw.onlyDicts("general_advice");
         D plan = D.of("run_id", run.id(), "request", run.s("request"), "mode", run.s("mode"), "understanding", raw.s("understanding"), "steps_taken", run.get("steps"), "plan_items", items,
                 "totals", D.of("spend_myr", f2(spend), "already_paid_myr", f2(b.paid()), "budget_myr", f2(b.budget()), "budget_remaining_myr", f2(remaining)),
                 "verifier", checks.isEmpty() ? "not applicable" : verdict(checks), "verifier_checks", checks,
                 "general_advice", advice.stream().map(a -> a.with("label", "general advice — not verified by Enterprise Buddy tools")).toList(),
-                "open_questions", raw.l("open_questions"), "web_sources", run.pages.stream().limit(12).map(u -> D.of("type", "page", "url", u)).toList(), "questions", items.isEmpty() ? questions(raw) : new ArrayList<>(), "answer_only", raw.b("answer_only") && items.isEmpty(),
+                "open_questions", raw.l("open_questions"), "web_sources", run.pages.stream().limit(12).map(u -> D.of("type", "page", "url", u)).toList(), "questions", items.isEmpty() ? questions(raw) : new Seq<>(), "answer_only", raw.b("answer_only") && items.isEmpty(),
                 "app_links", raw.onlyDicts("app_links").stream().filter(a -> TARGETS.contains(a.s("target"))).limit(4).map(a -> D.of("label", cut(a.s("label"), 60), "target", a.s("target"))).toList(),
-                "guide_ids", matchGuides(run.s("request") + " " + advice.stream().map(a -> a.s("text")).collect(Collectors.joining(" ")), List.of()),
+                "guide_ids", matchGuides(run.s("request") + " " + advice.stream().map(a -> a.s("text")).join(" "), Seq.of()),
                 "injection_attempt", injection, "synthetic", true, "created_at", Py.iso());
         savePlan(run, plan);
         return plan;
     }
 
     private static void savePlan(Run run, D plan) {
-        String json;
+        String text;
         synchronized (run) {
-            json = Json.pretty(plan);
+            text = Lines.write(plan);
         }
-        Disk.write(Disk.path("data/output/plans/PLAN-" + run.id() + ".json"), json);
+        Disk.write(Disk.path("data/output/plans/PLAN-" + run.id() + ".txt"), text);
     }
 
     /** The agent's clarifying questions, trimmed to the shape the choice panel shows. */
-    private static List<D> questions(D raw) {
-        List<D> out = new ArrayList<>();
+    private static Seq<D> questions(D raw) {
+        Seq<D> out = new Seq<>();
         int i = 0;
         for (D q : raw.onlyDicts("questions")) {
             i++;
             if (q.s("question").isBlank()) continue;
-            List<D> options = q.onlyDicts("options").stream().filter(o -> o.b("label")).limit(4).map(o -> {
+            Seq<D> options = q.onlyDicts("options").stream().filter(o -> o.b("label")).limit(4).map(o -> {
                 D d = D.of("label", cut(o.s("label"), 60), "description", cut(o.s("description"), 160));
                 return o.b("value") ? d.set("value", cut(o.s("value"), 60)) : d;
             }).toList();
@@ -448,7 +441,7 @@ public final class Runs {
         return switch (t) {
             case "add_ingredient", "set_stock" -> "Add " + a.s("material") + " to Inventory" + (a.b("supplier") ? " — supplier " + a.s("supplier") : "") + (a.b("price_note") ? " (" + a.s("price_note") + ")" : "");
             case "record_money" -> ("Record money " + a.s("direction", "out") + ": MYR " + a.s("amount") + " · " + a.s("category") + " " + a.s("note")).trim();
-            case "record_order" -> "Record an order for " + a.s("customer", "?") + ": " + a.onlyDicts("items").stream().map(i -> i.s("qty") + "× " + i.s("item")).collect(Collectors.joining(", "));
+            case "record_order" -> "Record an order for " + a.s("customer", "?") + ": " + a.onlyDicts("items").stream().map(i -> i.s("qty") + "× " + i.s("item")).join(", ");
             case "set_menu_item" -> "Put " + a.s("item") + " on the shop menu" + (a.s("price").isEmpty() ? "" : " at MYR " + a.s("price"));
             case "record_customer" -> "Save customer " + a.s("name");
             case "connect_app" -> "Connect " + a.s("app") + (a.b("handle") ? " (" + a.s("handle") + ")" : "");
@@ -459,18 +452,18 @@ public final class Runs {
 
     private record Line(String item, int qty) {}
 
-    private static List<Line> itemsKey(D o) {
+    private static Seq<Line> itemsKey(D o) {
         return o.onlyDicts("items").stream().map(i -> new Line(Py.sub("[^\\p{L}\\p{N}_]+", " ", i.s("item").toLowerCase(Locale.ROOT)).trim(), i.b("qty") ? i.i("qty", 1) : 1))
                 .sorted(Comparator.comparing(Line::item).thenComparing(Line::qty)).toList();
     }
 
     /** What must be asked before recording an order: who it is for (never inferred from other records), and whether it repeats a waiting order. */
-    static List<D> orderQuestions(Run run, D spec) {
+    static Seq<D> orderQuestions(Run run, D spec) {
         String req = run.s("request").toLowerCase(Locale.ROOT), cust = spec.s("customer").trim(), first = cust.toLowerCase(Locale.ROOT).split("[\\s(]+")[0];
         boolean named = first.length() >= 2 && (req.contains(first) || first.contains("walk") && req.contains("walk"));
-        List<Line> want = itemsKey(spec);
-        List<D> dups = Inbox.orders(run.bid(), "pending").stream().filter(o -> {
-            List<Line> have = itemsKey(o);
+        Seq<Line> want = itemsKey(spec);
+        Seq<D> dups = Inbox.orders(run.bid(), "pending").stream().filter(o -> {
+            Seq<Line> have = itemsKey(o);
             if (have.size() != want.size()) return false;
             for (int i = 0; i < have.size(); i++) {
                 Line w = want.get(i), h = have.get(i);
@@ -479,29 +472,29 @@ public final class Runs {
             return true;
         }).toList();
         if (!named) {
-            String note = dups.isEmpty() ? "" : " Note: " + dups.stream().limit(2).map(o -> o.s("customer") + " already has a waiting order " + o.s("id") + " with exactly these items").collect(Collectors.joining(", "))
+            String note = dups.isEmpty() ? "" : " Note: " + dups.stream().limit(2).map(o -> o.s("customer") + " already has a waiting order " + o.s("id") + " with exactly these items").join(", ")
                     + " — pick them only if this is a second order.";
-            List<D> options = new ArrayList<>(AppData.customers(run.bid()).stream().filter(c -> c.b("name")).limit(3).map(c -> D.of("label", cut(c.s("name"), 60), "description", "Existing customer")).toList());
+            Seq<D> options = new Seq<>(AppData.customers(run.bid()).stream().filter(c -> c.b("name")).limit(3).map(c -> D.of("label", cut(c.s("name"), 60), "description", "Existing customer")).toList());
             options.add(D.of("label", "Walk-in customer", "description", "No name — record it as a walk-in order"));
-            return List.of(D.of("id", "QC", "header", "Customer", "question", "Who is this order for?" + note, "multi_select", false, "remember", null, "options", options));
+            return Seq.of(D.of("id", "QC", "header", "Customer", "question", "Who is this order for?" + note, "multi_select", false, "remember", null, "options", options));
         }
         D mine = run.s("request").startsWith("ANSWERS TO YOUR QUESTIONS") ? null : dups.stream().filter(o -> o.s("customer").toLowerCase(Locale.ROOT).startsWith(first)).findFirst().orElse(null);
-        if (mine == null) return List.of();
-        return List.of(D.of("id", "QD", "header", "Duplicate?", "multi_select", false, "remember", null, "question", mine.s("customer") + " already has a waiting order " + mine.s("id") + " with the same items (MYR " + mine.s("total") + ", "
-                + mine.s("channel") + "). Is this a new, separate order?", "options", List.of(D.of("label", "Yes, a new order", "description", "Record a second order"), D.of("label", "No, it's the same one", "description", "Don't add anything"))));
+        if (mine == null) return Seq.of();
+        return Seq.of(D.of("id", "QD", "header", "Duplicate?", "multi_select", false, "remember", null, "question", mine.s("customer") + " already has a waiting order " + mine.s("id") + " with the same items (MYR " + mine.s("total") + ", "
+                + mine.s("channel") + "). Is this a new, separate order?", "options", Seq.of(D.of("label", "Yes, a new order", "description", "Record a second order"), D.of("label", "No, it's the same one", "description", "Don't add anything"))));
     }
 
     /** Charts and tables come from Enterprise Buddy data, never from the AI. Changes run now with an Undo, or wait for a click. */
-    private static List<D> appActions(Run run, List<?> requested, boolean propose, List<D> held) {
-        List<Object> acts = new ArrayList<>(Py.first(requested, MAX_ACTIONS));
-        List<D> out = new ArrayList<>();
+    private static Seq<D> appActions(Run run, Seq<?> requested, boolean propose, Seq<D> held) {
+        Seq<Object> acts = new Seq<>(Py.first(requested, MAX_ACTIONS));
+        Seq<D> out = new Seq<>();
         for (int i = 0; i < acts.size(); i++) {
             if (!(acts.get(i) instanceof D a)) continue;
             String t = a.s("type");
             if (t.equals("show")) {
                 try {
                     D d = AppData.dataset(run.bid(), a.s("dataset"));
-                    if (List.of("line", "bar", "hbar", "table").contains(a.s("chart"))) d.put("chart", a.s("chart"));
+                    if (Seq.of("line", "bar", "hbar", "table").contains(a.s("chart"))) d.put("chart", a.s("chart"));
                     if (a.b("title")) d.put("title", cut(a.s("title"), 80));
                     out.add(D.of("type", "show", "ok", true, "text", d.s("title"), "data", d));
                     run.push("tool", "Enterprise Buddy app → showing " + d.s("title") + " (" + d.l("rows").size() + " rows) as a " + d.s("chart"));
@@ -517,11 +510,11 @@ public final class Runs {
             D spec = a.with("_by", "agent");
             spec.remove("label");
             if (t.equals("record_order")) {
-                List<D> ask = orderQuestions(run, spec);
+                Seq<D> ask = orderQuestions(run, spec);
                 if (!ask.isEmpty()) {
                     for (D q : ask) if (held.stream().noneMatch(h -> h.s("id").equals(q.s("id")))) held.add(q);
                     out.add(D.of("type", t, "ok", false, "held", true, "spec", spec, "text", "Not recorded yet — Enterprise Buddy needs your answer first"));
-                    run.push("adapt", "Order held: " + ask.stream().map(q -> q.s("question")).collect(Collectors.joining("; ")));
+                    run.push("adapt", "Order held: " + ask.stream().map(q -> q.s("question")).join("; "));
                     continue;
                 }
             }
@@ -533,7 +526,7 @@ public final class Runs {
             D r = AppData.execute(run.bid(), spec), row = D.of("type", t, "spec", spec);
             r.forEach(row::put);
             out.add(row);
-            boolean market = t.equals("connect_app") && r.b("ok") && List.of("shopee", "grabfood", "foodpanda").contains(spec.s("app").toLowerCase(Locale.ROOT));
+            boolean market = t.equals("connect_app") && r.b("ok") && Seq.of("shopee", "grabfood", "foodpanda").contains(spec.s("app").toLowerCase(Locale.ROOT));
             if (market && acts.stream().noneMatch(x -> x instanceof D d && d.s("type").equals("show") && d.s("dataset").equals("reviews"))) acts.add(D.of("type", "show", "dataset", "reviews"));
             run.push("tool", "Enterprise Buddy app → " + r.s("text"));
             audit("action", "app_action", "run_id", run.id(), "type", t, "ok", r.get("ok"), "text", r.s("text"));
@@ -549,7 +542,7 @@ public final class Runs {
 
     /** Every "MYR x" in the reply must appear in the snapshot, a tool result, a plan cost or a dataset the app showed. */
     static D numberCheck(Run run, D plan, String answer) {
-        Set<Double> seen = new HashSet<>();
+        Bag<Double> seen = new Bag<>();
         StringBuilder text = new StringBuilder(run.seen).append('\n').append(Json.dumps(plan.get("totals")));
         run.events().stream().filter(e -> e.s("kind").equals("tool")).forEach(e -> text.append('\n').append(e.s("text")));
         for (D it : plan.ds("plan_items")) text.append('\n').append(it.s("cost_myr"));
@@ -559,11 +552,11 @@ public final class Runs {
             if (!r.s("type").equals("record_sale")) continue;  // the sale's own totals: qty × price, qty × cost, profit
             double q = sp.b("qty") ? sp.f("qty", 1) : 1, pr = sp.f("price"), c = sp.f("cost", Double.NaN);
             seen.add(Py.round(q * pr, 2));
-            if (!Double.isNaN(c)) seen.addAll(List.of(Py.round(q * c, 2), Py.round(q * (pr - c), 2), Py.round(pr - c, 2)));
+            if (!Double.isNaN(c)) seen.addAll(Seq.of(Py.round(q * c, 2), Py.round(q * (pr - c), 2), Py.round(pr - c, 2)));
         }
         Matcher m = Py.re(NUM).matcher(text);
         while (m.find()) seen.add(number(m.group()));
-        List<String> bad = new ArrayList<>();
+        Seq<String> bad = new Seq<>();
         m = Py.re("(?:MYR|RM)\\s?(" + NUM + ")").matcher(answer);
         while (m.find()) if (!seen.contains(number(m.group(1))) && !bad.contains(m.group())) bad.add(m.group());
         return D.of("ok", bad.isEmpty(), "unmatched", bad);
@@ -571,7 +564,7 @@ public final class Runs {
 
     /** Remembers data the run gathered (map searches, scraped pages) under its business. */
     private static void collect(Run run) {
-        List<String> paths = run.events().stream().flatMap(e -> e.strs("evidence").stream()).filter(p -> Py.search("^data/output/(places/|scraped/|supplier_listings\\.json|supplier_)", p)).distinct().toList();
+        Seq<String> paths = run.events().stream().flatMap(e -> e.strs("evidence").stream()).filter(p -> Py.search("^data/output/(places/|scraped/|supplier_listings\\.txt|supplier_)", p)).distinct().toList();
         if (paths.isEmpty()) return;
         Workspace.addCollected(run.bid(), paths);
         run.put("collected", paths);
@@ -609,7 +602,7 @@ public final class Runs {
             run.put("state", "executing");
         }
         audit("action", "owner_decisions", "run_id", run.id(), "decisions", dec);
-        POOL.submit(() -> execute(run, dec, edits));
+        POOL.execute(() -> execute(run, dec, edits));
     }
 
     private static String payingFor(D item) {
@@ -656,7 +649,7 @@ public final class Runs {
     private static void steps(Run run, D decisions, D edits) {
         D plan = run.plan();
         run.push("phase", "Execution started — only approved items run");
-        List<D> results = new ArrayList<>();
+        Seq<D> results = new Seq<>();
         for (D it : plan.ds("plan_items")) {
             String id = it.s("item_id"), dept = it.s("department"), cmd = it.s("execute_command");
             D result = D.of("item_id", id);
@@ -674,11 +667,11 @@ public final class Runs {
                 }
             }
             if (!result.b("status")) {
-                List<String> argv = argv(cmd);
+                Seq<String> argv = argv(cmd);
                 dept = Toolkit.department(argv.get(0));
                 run.push("tool", "toolkit " + Toolkit.join(argv), "department", dept);
                 Toolkit.Out out = Toolkit.run(argv);
-                List<String> evidence = Py.findall("\\[evidence\\]\\s*(\\S+)", out.text());
+                Seq<String> evidence = Py.findall("\\[evidence\\]\\s*(\\S+)", out.text());
                 result.set("status", out.exit() == 0 ? "done" : "failed", "command", cmd, "exit", out.exit(), "evidence", evidence);
                 if (out.exit() != 0) result.put("why", String.join(" ", Py.findall("(?m)^\\[blocked\\] (.*)$", out.text())));
                 synchronized (run) {
@@ -694,11 +687,11 @@ public final class Runs {
         }
         // Check the purchase orders against what was approved
         Budget b = budget();
-        List<D> checks = new ArrayList<>();
+        Seq<D> checks = new Seq<>();
         for (D it : plan.ds("plan_items")) {
             D po = b.orders().get(payingFor(it));
             if (po == null) continue;
-            boolean paid = List.of("paid", "received").contains(po.s("status"));
+            boolean paid = Seq.of("paid", "received").contains(po.s("status"));
             checks.add(check(po.s("order_id") + " status matches owner decision", it.s("status").equals("done") ? paid : !it.s("status").equals("rejected") || !paid,
                     "item " + it.s("status") + ", PO now " + po.s("status")));
         }
@@ -717,11 +710,11 @@ public final class Runs {
     }
 
     /** What full auto did, added to the chat answer so the owner sees it at the end. */
-    private static void autoReport(Run run, List<D> results, Budget b) {
-        Map<String, D> items = new LinkedHashMap<>();
+    private static void autoReport(Run run, Seq<D> results, Budget b) {
+        Dict<String, D> items = new Dict<>();
         run.plan().ds("plan_items").forEach(i -> items.put(i.s("item_id"), i));
-        List<String> done = new ArrayList<>(), todo = new ArrayList<>(), skipped = new ArrayList<>(), bought = new ArrayList<>();
-        List<D> buys = new ArrayList<>(), steps = new ArrayList<>();
+        Seq<String> done = new Seq<>(), todo = new Seq<>(), skipped = new Seq<>(), bought = new Seq<>();
+        Seq<D> buys = new Seq<>(), steps = new Seq<>();
         double total = 0;
         for (D r : results) {
             D it = items.get(r.s("item_id")), po = b.orders().get(payingFor(it));
@@ -744,29 +737,29 @@ public final class Runs {
             }
         }
         if (!steps.isEmpty()) Workspace.addTodos(run.bid(), run.s("conversation_id"), steps);
-        List<String> out = new ArrayList<>(List.of("", "", "**Done automatically (full auto)**"));
+        Seq<String> out = new Seq<>(Seq.of("", "", "**Done automatically (full auto)**"));
         if (done.isEmpty()) out.add("- No app steps needed running.");
         done.forEach(t -> out.add("- " + t));
-        if (buys.isEmpty()) out.addAll(List.of("", "**Purchases made:** none."));
+        if (buys.isEmpty()) out.addAll(Seq.of("", "**Purchases made:** none."));
         else {
-            out.addAll(List.of("", "**Purchases made** (simulated payment, no real money)"));
+            out.addAll(Seq.of("", "**Purchases made** (simulated payment, no real money)"));
             out.addAll(bought);
             out.add("- **Total MYR " + f2(total) + "** · budget left MYR " + f2(b.left()));
         }
-        if (!todo.isEmpty()) out.addAll(List.of("", "**Added to your Task Checklist** (things only you can do in person)"));
+        if (!todo.isEmpty()) out.addAll(Seq.of("", "**Added to your Task Checklist** (things only you can do in person)"));
         todo.forEach(t -> out.add("- " + t));
-        if (!skipped.isEmpty()) out.addAll(List.of("", "**Not done**"));
+        if (!skipped.isEmpty()) out.addAll(Seq.of("", "**Not done**"));
         skipped.forEach(t -> out.add("- " + t));
         run.set("answer", run.s("answer") + String.join("\n", out), "auto_report", D.of("done", done, "purchases", buys, "checklist", todo, "skipped", skipped));
     }
 
     /** The owner's "Do it" or "Undo" on one app action inside a chat answer. */
     public static D appAction(Run run, int index, boolean undo) {
-        List<D> now = run.plan().ds("app_results");
+        Seq<D> now = run.plan().ds("app_results");
         D spec = index < now.size() ? new D(now.get(index).d("spec")) : new D();
-        if (!undo && index < now.size() && now.get(index).b("pending")) Social.drawFor(run.bid(), List.of(spec), Social.DRAW_CLICK_S);
+        if (!undo && index < now.size() && now.get(index).b("pending")) Social.drawFor(run.bid(), Seq.of(spec), Social.DRAW_CLICK_S);
         synchronized (ACTION_LOCK.get()) {
-            List<D> rows = run.plan().ds("app_results");
+            Seq<D> rows = run.plan().ds("app_results");
             if (index >= rows.size()) throw new IllegalArgumentException("unknown action");
             D r = rows.get(index);
             if (undo) {
@@ -790,9 +783,9 @@ public final class Runs {
     }
 
     public static String pendingText(String bid) {
-        List<D> rows = Inbox.orders(bid, "pending");
+        Seq<D> rows = Inbox.orders(bid, "pending");
         return rows.isEmpty() ? "Pending customer orders: none." : "Pending customer orders to complete (mention them when relevant): " + rows.stream().limit(8)
-                .map(o -> o.s("id") + " " + o.s("customer") + " — " + o.ds("items").stream().map(i -> i.s("qty") + "× " + i.s("item")).collect(Collectors.joining(", ")) + " — " + o.s("fulfilment", "?") + " " + o.s("when"))
-                .collect(Collectors.joining("; "));
+                .map(o -> o.s("id") + " " + o.s("customer") + " — " + o.ds("items").stream().map(i -> i.s("qty") + "× " + i.s("item")).join(", ") + " — " + o.s("fulfilment", "?") + " " + o.s("when"))
+                .join("; ");
     }
 }

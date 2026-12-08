@@ -1,5 +1,10 @@
 package com.enterprisebuddy.util;
 
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.Group;
+import com.enterprisebuddy.arrays.SafeDict;
+import com.enterprisebuddy.arrays.Seq;
+
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
@@ -11,13 +16,8 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -35,8 +35,8 @@ public final class Py {
         if (v instanceof BigDecimal d) return d.signum() != 0;
         if (v instanceof Number n) return n.doubleValue() != 0;
         if (v instanceof CharSequence s) return s.length() > 0;
-        if (v instanceof Collection<?> c) return !c.isEmpty();
-        if (v instanceof Map<?, ?> m) return !m.isEmpty();
+        if (v instanceof Group<?> c) return !c.isEmpty();
+        if (v instanceof Dict<?, ?> m) return !m.isEmpty();
         return true;
     }
 
@@ -53,7 +53,7 @@ public final class Py {
         if (v instanceof Boolean b) return b ? "True" : "False";
         if (v instanceof Double d) return repr(d);
         if (v instanceof BigDecimal d) return d.toPlainString();
-        if (v instanceof Map<?, ?> || v instanceof Collection<?>) return Json.dumps(v);
+        if (v instanceof Dict<?, ?> || v instanceof Group<?>) return Json.dumps(v);
         return v.toString();
     }
 
@@ -160,8 +160,8 @@ public final class Py {
 
     // ------------------------------------------------------------ lists and text
     @SafeVarargs
-    public static <T> List<T> list(T... v) {
-        return new ArrayList<>(Arrays.asList(v));
+    public static <T> Seq<T> list(T... v) {
+        return new Seq<>(Arrays.asList(v));
     }
 
     /** The first n characters, without splitting an emoji. */
@@ -177,12 +177,12 @@ public final class Py {
         return t.length() <= n ? t : t.substring(t.length() - n);
     }
 
-    public static <T> List<T> first(List<T> l, int n) {
-        return new ArrayList<>(l.subList(0, Math.max(0, Math.min(n, l.size()))));
+    public static <T> Seq<T> first(Seq<T> l, int n) {
+        return new Seq<>(l.subList(0, Math.max(0, Math.min(n, l.size()))));
     }
 
-    public static <T> List<T> last(List<T> l, int n) {
-        return new ArrayList<>(l.subList(Math.max(0, l.size() - n), l.size()));
+    public static <T> Seq<T> last(Seq<T> l, int n) {
+        return new Seq<>(l.subList(Math.max(0, l.size() - n), l.size()));
     }
 
     public static String strip(String t, String chars) {
@@ -208,14 +208,14 @@ public final class Py {
     }
 
     /** Split on any whitespace, without empty parts. */
-    public static List<String> words(String t) {
-        List<String> out = new ArrayList<>();
+    public static Seq<String> words(String t) {
+        Seq<String> out = new Seq<>();
         for (String w : t.trim().split("\\s+")) if (!w.isEmpty()) out.add(w);
         return out;
     }
 
     // ------------------------------------------------------------ regex
-    private static final Map<String, Pattern> PATTERNS = new ConcurrentHashMap<>();
+    private static final Dict<String, Pattern> PATTERNS = new SafeDict<>();
 
     /** Compiled and cached; start the pattern with (?i), (?s) ... for flags. */
     public static Pattern re(String p) {
@@ -247,8 +247,8 @@ public final class Py {
     }
 
     /** Every match: group 1 when the pattern has groups, else the whole match. */
-    public static List<String> findall(String p, String text) {
-        List<String> out = new ArrayList<>();
+    public static Seq<String> findall(String p, String text) {
+        Seq<String> out = new Seq<>();
         Matcher m = re(p).matcher(text);
         while (m.find()) out.add(m.groupCount() > 0 ? s(m.group(1)) : m.group());
         return out;

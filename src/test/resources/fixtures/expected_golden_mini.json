@@ -19,10 +19,10 @@
   },
   "dataset": "golden_mini",
   "input_fingerprints": {
-    "products.csv": "8d69c52209fb378a04c9e479101d91154c8fdea877a862caba4f41f35bcb8b4e",
-    "sales.csv": "17569da1db42a7cc926a15322dabece761e0b3221650335a03c637feceea6b3c",
-    "inventory.csv": "84669f34932fd6f3294da0f7100f25828b5c60b411d598af0db94774f6390e05",
-    "expenses.csv": "aeff4b881a600ffad9faa4f1467a368f20999c2c528c12ccc32e85fe7539a15c"
+    "products.txt": "8d69c52209fb378a04c9e479101d91154c8fdea877a862caba4f41f35bcb8b4e",
+    "sales.txt": "17569da1db42a7cc926a15322dabece761e0b3221650335a03c637feceea6b3c",
+    "inventory.txt": "84669f34932fd6f3294da0f7100f25828b5c60b411d598af0db94774f6390e05",
+    "expenses.txt": "aeff4b881a600ffad9faa4f1467a368f20999c2c528c12ccc32e85fe7539a15c"
   },
   "row_counts": {
     "products": 3,
@@ -144,7 +144,7 @@
   "data_quality_issues": [
     {
       "issue_id": "VAL",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "L4",
       "issue": "quantity not > 0 (0)",
       "severity": "error",
@@ -152,7 +152,7 @@
     },
     {
       "issue_id": "REF",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "L9",
       "issue": "unknown product_id 'P999'",
       "severity": "error",
@@ -160,7 +160,7 @@
     },
     {
       "issue_id": "STALE",
-      "file": "inventory.csv",
+      "file": "inventory.txt",
       "row_or_id": "P103",
       "issue": "stock count is 19 days old (threshold 7)",
       "severity": "warning",

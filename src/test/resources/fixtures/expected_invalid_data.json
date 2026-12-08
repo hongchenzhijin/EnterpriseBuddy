@@ -19,10 +19,10 @@
   },
   "dataset": "invalid_data",
   "input_fingerprints": {
-    "products.csv": "d1c87f00680405fdebc71d8fcaf9b1a030a30e952e205dac122a5dbb509a516f",
-    "sales.csv": "50279ec4d7a0fa65e727b57f3032aab9e9da097cc62eeaa468859df757df3aea",
-    "inventory.csv": "605d0b6c466e9e32a0abf8223d85006472869df6717e2f21f4c359685c1ac986",
-    "expenses.csv": "0fa2563185b4751d466c6a6cf8a985e4b8f207a798b83b2977448bb7d857136c"
+    "products.txt": "d1c87f00680405fdebc71d8fcaf9b1a030a30e952e205dac122a5dbb509a516f",
+    "sales.txt": "50279ec4d7a0fa65e727b57f3032aab9e9da097cc62eeaa468859df757df3aea",
+    "inventory.txt": "605d0b6c466e9e32a0abf8223d85006472869df6717e2f21f4c359685c1ac986",
+    "expenses.txt": "0fa2563185b4751d466c6a6cf8a985e4b8f207a798b83b2977448bb7d857136c"
   },
   "row_counts": {
     "products": 5,
@@ -189,7 +189,7 @@
   "data_quality_issues": [
     {
       "issue_id": "PRD",
-      "file": "products.csv",
+      "file": "products.txt",
       "row_or_id": "P204",
       "issue": "pack_size invalid",
       "severity": "error",
@@ -197,7 +197,7 @@
     },
     {
       "issue_id": "VAL",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "L02",
       "issue": "quantity blank or non-integer",
       "severity": "error",
@@ -205,7 +205,7 @@
     },
     {
       "issue_id": "VAL",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "L03",
       "issue": "quantity blank or non-integer",
       "severity": "error",
@@ -213,7 +213,7 @@
     },
     {
       "issue_id": "VAL",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "L04",
       "issue": "quantity not > 0 (-3)",
       "severity": "error",
@@ -221,7 +221,7 @@
     },
     {
       "issue_id": "VAL",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "L05",
       "issue": "discount greater than gross line value",
       "severity": "error",
@@ -229,7 +229,7 @@
     },
     {
       "issue_id": "VAL",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "L06",
       "issue": "unit_price/discount missing or negative",
       "severity": "error",
@@ -237,7 +237,7 @@
     },
     {
       "issue_id": "VAL",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "L07",
       "issue": "invalid date '2026-09-31'",
       "severity": "error",
@@ -245,7 +245,7 @@
     },
     {
       "issue_id": "VAL",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "L08",
       "issue": "unrecognised status 'shipped'",
       "severity": "error",
@@ -253,7 +253,7 @@
     },
     {
       "issue_id": "REF",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "L09",
       "issue": "unknown product_id 'P999'",
       "severity": "error",
@@ -261,7 +261,7 @@
     },
     {
       "issue_id": "VAL",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "L10",
       "issue": "unit_price/discount missing or negative",
       "severity": "error",
@@ -269,7 +269,7 @@
     },
     {
       "issue_id": "DUP",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "L12",
       "issue": "duplicate line_id",
       "severity": "error",
@@ -277,7 +277,7 @@
     },
     {
       "issue_id": "DUP",
-      "file": "sales.csv",
+      "file": "sales.txt",
       "row_or_id": "L12",
       "issue": "duplicate line_id",
       "severity": "error",
@@ -285,7 +285,7 @@
     },
     {
       "issue_id": "DUP",
-      "file": "inventory.csv",
+      "file": "inventory.txt",
       "row_or_id": "P202",
       "issue": "duplicate current inventory record",
       "severity": "error",
@@ -293,7 +293,7 @@
     },
     {
       "issue_id": "DUP",
-      "file": "inventory.csv",
+      "file": "inventory.txt",
       "row_or_id": "P202",
       "issue": "duplicate current inventory record",
       "severity": "error",
@@ -301,7 +301,7 @@
     },
     {
       "issue_id": "STALE",
-      "file": "inventory.csv",
+      "file": "inventory.txt",
       "row_or_id": "P203",
       "issue": "stock count is 22 days old (threshold 7)",
       "severity": "warning",
@@ -309,7 +309,7 @@
     },
     {
       "issue_id": "VAL",
-      "file": "inventory.csv",
+      "file": "inventory.txt",
       "row_or_id": "P204",
       "issue": "invalid last_count_date",
       "severity": "error",
@@ -317,7 +317,7 @@
     },
     {
       "issue_id": "REF",
-      "file": "inventory.csv",
+      "file": "inventory.txt",
       "row_or_id": "P205",
       "issue": "unknown product_id",
       "severity": "error",
@@ -325,7 +325,7 @@
     },
     {
       "issue_id": "VAL",
-      "file": "inventory.csv",
+      "file": "inventory.txt",
       "row_or_id": "P206",
       "issue": "stock_on_hand invalid",
       "severity": "error",
@@ -333,7 +333,7 @@
     },
     {
       "issue_id": "VAL",
-      "file": "expenses.csv",
+      "file": "expenses.txt",
       "row_or_id": "X-02",
       "issue": "invalid date '2026-09-31'",
       "severity": "error",
@@ -341,7 +341,7 @@
     },
     {
       "issue_id": "VAL",
-      "file": "expenses.csv",
+      "file": "expenses.txt",
       "row_or_id": "X-03",
       "issue": "unrecognised paid_status 'pending'",
       "severity": "error",
@@ -349,7 +349,7 @@
     },
     {
       "issue_id": "VAL",
-      "file": "expenses.csv",
+      "file": "expenses.txt",
       "row_or_id": "X-04",
       "issue": "blank category",
       "severity": "error",
@@ -357,7 +357,7 @@
     },
     {
       "issue_id": "WARN",
-      "file": "expenses.csv",
+      "file": "expenses.txt",
       "row_or_id": "X-05",
       "issue": "blank description",
       "severity": "warning",

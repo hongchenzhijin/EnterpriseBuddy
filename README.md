@@ -2,6 +2,56 @@
 
 Enterprise Buddy is an AI operations partner for students and small businesses in Malaysia. The owner chats with an agent that knows the shop's sales, stock, suppliers, orders and customers, and that can plan the next steps and help carry them out.
 
+- **Try it online:** https://enterprise-buddy.web.app
+- **Run it on your computer:** [download EnterpriseBuddy-windows.zip](https://github.com/hongchenzhijin/EnterpriseBuddy/releases/latest/download/EnterpriseBuddy-windows.zip) and follow the steps below
+
+## Run it on your computer
+
+For Windows 10 or 11 (64-bit). There is nothing to install: Java is included.
+
+1. Download [EnterpriseBuddy-windows.zip](https://github.com/hongchenzhijin/EnterpriseBuddy/releases/latest/download/EnterpriseBuddy-windows.zip).
+2. Right-click it, choose **Extract All**, and open the extracted `EnterpriseBuddy` folder.
+3. Double-click `run.bat`. If Windows shows "Windows protected your PC", choose **More info**, then **Run anyway**.
+4. The app opens at http://localhost:8090. Sign up with a user ID and password, or try the demo as a guest.
+
+Keep the black window open while you use the app, and close it to stop.
+
+### Turn the AI on
+
+Everything except the AI works without a key. To use the AI:
+
+1. Get an ILMU API key from https://console.ilmu.ai/dashboard/keys.
+2. In the app's folder, open the file `.env` with Notepad. It appears after you run `run.bat` once.
+3. Put your key after `ILMU_API_KEY=`, with no spaces, and save.
+4. Close the black window and double-click `run.bat` again.
+
+For AI-generated post photos, also set `MUSE_API_KEY` (from https://dev.meta.ai). Never share your `.env` file.
+
+### Run from the source code
+
+You need JDK 21 and Maven.
+
+```
+git clone https://github.com/hongchenzhijin/EnterpriseBuddy.git
+cd EnterpriseBuddy
+mvn package
+java -jar target/enterprise-buddy.jar
+```
+
+Then open http://localhost:8090. For the AI, copy `.env.example` to `.env` and add your key. On Windows, `run.bat` does all of this after the `cd` line, apart from adding the key.
+
+## Two versions
+
+| | `main` (this branch) | [`cloud`](https://github.com/hongchenzhijin/EnterpriseBuddy/tree/cloud) |
+|---|---|---|
+| Runs on | Your own computer | The live site (Firebase Hosting and Cloud Run) |
+| Sign-in | User ID and password, or guest | Google account, or guest |
+| Data | .txt files and plain arrays | CSV and JSON files and Java Collections |
+
+Both use SQLite for the simulated Shopee shop. The branches are separate versions and are never merged, so a change to one must be copied to the other.
+
+On this version, accounts are kept in `.accounts/` on your computer, and there is no password reset. A guest's data is deleted at sign-out or after an hour without use.
+
 ## The problem
 
 A student selling snacks on campus does every job alone: answering WhatsApp, counting stock, comparing suppliers, posting on Instagram and tracking cash. The information sits in separate apps and notebooks, so it is hard to see what to do next. A general chatbot can give advice, but it does not know the shop's numbers and cannot act on them.
@@ -29,42 +79,26 @@ A student selling snacks on campus does every job alone: answering WhatsApp, cou
 
 The demo business is Campus Crumb, a campus snack seller. Its customers, sales and payments are synthetic, and paying, posting and ordering are simulated. Supplier pages and map places come from real public sources.
 
-## Built with
+## Where the coding rules are met
 
-| Part | Built with |
+| Rule | Where |
 |---|---|
-| Backend | Java 21: the JDK's own HTTP server, plus SQLite for the demo Shopee shop |
-| AI | ILMU API (`ilmu-glm-5.3` for the chat, `ilmu-glm-5.3-flash` for short background jobs) |
-| Frontend | Plain HTML, CSS and JavaScript in `web/` |
-| Hosting | Firebase Hosting in front of Cloud Run |
+| Plain arrays with counters | `server/Accounts.java` (`Account[] accounts`, `accountCount`) and the `arrays/` package: `Seq` (list), `Dict` (lookup by key), `Bag` (no repeats). No List, Map, Set or Queue class is used in `src/main` |
+| Inheritance and polymorphism | `console/ReorderRule.java` (abstract) with `LowStockRule`, `WeeklyRule`, `IntervalRule` and `UnknownRule`, which each override `due()` |
+| Custom exceptions | `server/AccountException.java` (abstract) with `InvalidSignUpException`, `UserIdTakenException`, `WrongLoginException` and `TooManyAttemptsException`; caught in `Server.handle()` |
+| Data in .txt files | `util/Lines.java` and `util/Disk.java`. Only the simulated Shopee shop uses SQLite |
+| Frontend connection | The pages in `web/` call the Java server over HTTP (`server/Server.java`, `server/Routes.java`) |
 
-## Signing in
+## Data files
 
-| | Google account | Guest |
+| File | Format | Example line |
 |---|---|---|
-| Starts with | An empty workspace; the first step is adding a business | A fresh copy of the Campus Crumb demo |
-| Data | Private to the account and kept | Private to that visit; deleted at sign-out or after an hour without use |
-| Tutorial | Once, after the first sign-in | Once at every sign-in |
+| `.accounts/users.txt` | user_id,salt,password hash,created_at | `aisha,035a0f...,186a82...,2026-12-08T14:43:12+08:00` |
+| `data/sample/sales.txt` | column names on line 1, then one sale on each line | `S-0001,O-2026-09-01-01,2026-09-01,P001,6,5.00,0.00,completed` |
+| `data/workspace/sales_log.txt` | one record on each line, name=value with `\|` between | `[]\|id=Se47d51\|item=Kuih lapis\|qty=4\|price=1.5` |
+| `data/workspace/automations.txt` | the same, with the kind of record first | `rules[]\|id=R2\|material=Flour\|trigger.type=schedule\|enabled=true` |
 
-Google sign-in uses Firebase Authentication. The server checks Google's signature on the sign-in and then uses its own signed cookie. On your own computer, accounts are kept in `.accounts/`.
-
-## Run it locally
-
-You need JDK 21 and Maven.
-
-1. Copy `.env.example` to `.env` and set `ILMU_API_KEY` (from https://console.ilmu.ai/dashboard/keys) and, optionally, `MUSE_API_KEY` for generated post photos (from https://dev.meta.ai). For Google sign-in also set `FIREBASE_PROJECT` and `FIREBASE_API_KEY`.
-2. Double-click `run.bat`, or run:
-
-```
-mvn package
-java -jar target/enterprise-buddy.jar
-```
-
-3. Open http://localhost:8090.
-
-Without a key everything works except the AI features. `java -jar target/enterprise-buddy.jar cli po list` runs one toolkit command.
-
-Demo apps: `/whatsapp/`, `/instagram/`, `/linkedin/`, `/shop/` and `/shopee/`.
+Each account has its own copy of `data/workspace/` in `.accounts/accounts/`.
 
 ## How the data connects
 
@@ -108,12 +142,14 @@ flowchart TB
 ## How it works
 
 ```
-Browser ── Firebase Hosting ── Cloud Run (Java)
-                                 ├─ server/   sign-in, pages, /api routes, live updates, saving to Cloud Storage
-                                 ├─ agent/    ILMU and Muse clients, agent loop, plans and approvals, small AI jobs
-                                 ├─ toolkit/  every calculation: sales, stock, supplier scores, purchase orders
-                                 ├─ console/  the owner's app data: orders, customers, money, posts, roadmap
-                                 └─ shopee/   the simulated Shopee shop and its agent
+Browser ── Java server on your computer
+           ├─ server/   sign-in, pages, /api routes, live updates
+           ├─ agent/    ILMU and Muse clients, agent loop, plans and approvals, small AI jobs
+           ├─ toolkit/  every calculation: sales, stock, supplier scores, purchase orders
+           ├─ console/  the owner's app data: orders, customers, money, posts, roadmap
+           ├─ shopee/   the simulated Shopee shop and its agent
+           ├─ arrays/   lists and lookups built on plain arrays
+           └─ util/     .txt files, JSON and settings
 ```
 
 1. The agent gets `agent_rules.md`, a live snapshot of the business and the owner's message.
@@ -125,4 +161,8 @@ Browser ── Firebase Hosting ── Cloud Run (Java)
 
 ## Tests
 
-`mvn test` checks the calculations against independently recorded results, the agent loop against a local stand-in for the ILMU API, the safety rules, sign-in, that accounts stay separate, and that data survives a restart.
+`mvn test` checks the calculations against independently recorded results, the agent loop against a local stand-in for the ILMU API, the safety rules, sign-up and log-in, the .txt format, and that accounts stay separate.
+
+## Make a new release
+
+Raise `<version>` in `pom.xml` and push to `main`. GitHub runs the tests, builds the zip and publishes it.

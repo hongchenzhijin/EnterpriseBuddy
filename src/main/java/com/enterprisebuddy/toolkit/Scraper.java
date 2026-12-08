@@ -1,5 +1,9 @@
 package com.enterprisebuddy.toolkit;
 
+import com.enterprisebuddy.arrays.Bag;
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.Seq;
+import com.enterprisebuddy.arrays.SortedBag;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Json;
@@ -10,17 +14,8 @@ import com.enterprisebuddy.util.Web;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Deque;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -35,10 +30,10 @@ public final class Scraper {
     private Scraper() {}
 
     private static final String STATES = "Selangor|Kuala Lumpur|Johor|Penang|Pulau Pinang|Perak|Kedah|Kelantan|Terengganu|Pahang|Negeri Sembilan|Melaka|Malacca|Sabah|Sarawak|Perlis|Putrajaya|Labuan";
-    private static final List<String> ONLINE = List.of("add[\\s_-]*to[\\s_-]*(cart|bag|basket)", "buy[\\s_-]*now", "checkout", "woocommerce", "shopify", "add-to-cart", "order online", "shop now", "in stock");
-    private static final List<String> OFFLINE = List.of("walk[\\s-]*in", "visit (our|the) (store|shop|outlet|showroom)", "our (outlets?|branches|showroom)", "opening hours", "operating hours", "business hours",
+    private static final Seq<String> ONLINE = Seq.of("add[\\s_-]*to[\\s_-]*(cart|bag|basket)", "buy[\\s_-]*now", "checkout", "woocommerce", "shopify", "add-to-cart", "order online", "shop now", "in stock");
+    private static final Seq<String> OFFLINE = Seq.of("walk[\\s-]*in", "visit (our|the) (store|shop|outlet|showroom)", "our (outlets?|branches|showroom)", "opening hours", "operating hours", "business hours",
             "self[\\s-]*(pick[\\s-]*up|collect)", "store locator");
-    private static final List<String> DELIVERY = List.of("deliver(y|ies)", "shipping", "lalamove", "courier", "nationwide");
+    private static final Seq<String> DELIVERY = Seq.of("deliver(y|ies)", "shipping", "lalamove", "courier", "nationwide");
     private static final String[][] MARKETPLACES = {{"shopee", "Shopee"}, {"lazada", "Lazada"}, {"supplybunny", "SupplyBunny"}, {"borong", "Borong"}, {"alibaba", "Alibaba"}, {"grab", "GrabMart"}, {"foodpanda", "pandamart"}};
 
     private static String meta(String page, String... names) {
@@ -51,25 +46,25 @@ public final class Scraper {
         return "";
     }
 
-    private static List<D> jsonLdProducts(String page) {
-        List<D> out = new ArrayList<>();
+    private static Seq<D> jsonLdProducts(String page) {
+        Seq<D> out = new Seq<>();
         for (String block : Py.findall("(?is)<script[^>]+application/ld\\+json[^>]*>(.*?)</script>", page)) {
-            Deque<Object> stack = new ArrayDeque<>();
+            Seq<Object> todo = new Seq<>();
             try {
                 Object v = Json.parse(block.trim());
-                if (v != null) stack.push(v);
+                if (v != null) todo.add(0, v);
             } catch (IllegalArgumentException e) {
                 continue;
             }
-            while (!stack.isEmpty()) {
-                Object x = stack.pop();
-                if (x instanceof List<?> l) l.forEach(v -> {
-                    if (v instanceof D || v instanceof List) stack.push(v);
+            while (!todo.isEmpty()) {
+                Object x = todo.remove(0);
+                if (x instanceof Seq<?> l) l.forEach(v -> {
+                    if (v instanceof D || v instanceof Seq) todo.add(0, v);
                 });
                 else if (x instanceof D d) {
                     if ("Product".equals(d.get("@type")) || d.l("@type").contains("Product")) out.add(d);
                     d.values().forEach(v -> {
-                        if (v instanceof D || v instanceof List) stack.push(v);
+                        if (v instanceof D || v instanceof Seq) todo.add(0, v);
                     });
                 }
             }
@@ -78,16 +73,16 @@ public final class Scraper {
     }
 
     private static Object first(Object v) {
-        return v instanceof List<?> l ? (l.isEmpty() ? "" : l.get(0)) : v;
+        return v instanceof Seq<?> l ? (l.isEmpty() ? "" : l.get(0)) : v;
     }
 
-    private static List<String> hits(List<String> patterns, String hay) {
-        Set<String> out = new TreeSet<>();
+    private static Seq<String> hits(Seq<String> patterns, String hay) {
+        Bag<String> out = new SortedBag<>();
         for (String p : patterns) {
             Matcher m = Py.find("(?i)" + p, hay);
             if (m != null) out.add(m.group().toLowerCase(Locale.ROOT));
         }
-        return new ArrayList<>(out);
+        return new Seq<>(out);
     }
 
     private static String join(String base, String link) {
@@ -100,7 +95,7 @@ public final class Scraper {
 
     public static D parseListing(String page, String url) {
         String text = Web.visibleText(page), name = "", image = "", price = "", currency = "", availability = "";
-        Set<String> how = new LinkedHashSet<>();
+        Bag<String> how = new Bag<>();
         for (D p : jsonLdProducts(page)) {
             Object img = first(p.get("image"));
             name = Py.or(name, p.s("name"));
@@ -138,9 +133,9 @@ public final class Scraper {
                 break;
             }
         }
-        Set<String> candidates = new LinkedHashSet<>();
-        for (String c : List.of(image, social)) if (!c.isEmpty()) candidates.add(join(url, Web.unescape(c)));
-        List<String> online = hits(ONLINE, page.toLowerCase(Locale.ROOT)), offline = hits(OFFLINE, text), delivery = hits(DELIVERY, text);
+        Bag<String> candidates = new Bag<>();
+        for (String c : Seq.of(image, social)) if (!c.isEmpty()) candidates.add(join(url, Web.unescape(c)));
+        Seq<String> online = hits(ONLINE, page.toLowerCase(Locale.ROOT)), offline = hits(OFFLINE, text), delivery = hits(DELIVERY, text);
         String host = Py.s(URI.create(url).getHost()).toLowerCase(Locale.ROOT), market = "";
         for (String[] m : MARKETPLACES) if (market.isEmpty() && host.contains(m[0])) market = m[1];
         Matcher am = Py.find("([A-Z0-9][^.;|]{10,120}?\\b\\d{5}\\b[^.;|]{0,40}?\\b(?:" + STATES + ")\\b)", text);
@@ -150,7 +145,7 @@ public final class Scraper {
         if (!market.isEmpty()) online.add("listed on " + market);
         if (!addr.isEmpty()) offline.add("address on page");
         return D.of("item_name", Py.cut(Web.unescape(Py.sub("\\s+", " ", name)).trim(), 160), "image_url", candidates.isEmpty() ? "" : candidates.iterator().next(),
-                "image_candidates", new ArrayList<>(candidates), "listed_price", price, "currency", Py.or(currency, price.isEmpty() ? "" : "MYR"), "availability", availability,
+                "image_candidates", new Seq<>(candidates), "listed_price", price, "currency", Py.or(currency, price.isEmpty() ? "" : "MYR"), "availability", availability,
                 "price_method", how.isEmpty() ? "not found on page" : String.join(", ", how), "online_order", isOnline, "offline_purchase", isOffline,
                 "delivery_mentioned", !delivery.isEmpty(), "marketplace", market, "address_found", addr, "phone_found", pm == null ? "" : pm.group(),
                 "evidence", D.of("online_signals", online, "offline_signals", offline, "delivery_signals", delivery));
@@ -169,7 +164,7 @@ public final class Scraper {
     static String downloadImage(String url, Path dir) {
         for (int i = 0; i < 3; i++) {
             try {
-                byte[] data = Web.fetch(url, Map.of("User-Agent", Web.BROWSER_UA, "Referer", url), null, 20, 4_000_000).body();
+                byte[] data = Web.fetch(url, Dict.map("User-Agent", Web.BROWSER_UA, "Referer", url), null, 20, 4_000_000).body();
                 String ext = imageExt(data);
                 if (ext.isEmpty()) return "";
                 Path p = dir.resolve(Py.sha1(url).substring(0, 16) + ext);
@@ -201,13 +196,13 @@ public final class Scraper {
         return row;
     }
 
-    /** Re-reads every supplier page in supplier_research.csv and merges it with the deterministic scores. */
+    /** Re-reads every supplier page in supplier_research.txt and merges it with the deterministic scores. */
     public static D scrapeSuppliers(String onlyMaterial) {
         Path out = Disk.path("data/output");
-        List<D> rows = Disk.csv(out.resolve("supplier_research.csv"));
+        Seq<D> rows = Disk.table(out.resolve("supplier_research.txt"));
         if (onlyMaterial != null) rows.removeIf(r -> !r.s("material_name").equalsIgnoreCase(onlyMaterial));
-        Map<String, Future<D>> jobs = new LinkedHashMap<>();
-        Map<String, D> scraped = new LinkedHashMap<>();
+        Dict<String, Future<D>> jobs = new Dict<>();
+        Dict<String, D> scraped = new Dict<>();
         try (ExecutorService ex = Executors.newFixedThreadPool(4)) {
             for (D r : rows) if (r.s("source_url").startsWith("http")) jobs.computeIfAbsent(r.s("source_url"), u -> ex.submit(Space.<D>carryCall(() -> scrape(u))::get));
             jobs.forEach((u, f) -> {
@@ -218,7 +213,7 @@ public final class Scraper {
                 }
             });
         }
-        List<D> listings = new ArrayList<>();
+        Seq<D> listings = new Seq<>();
         for (D r : rows) {
             D s = scraped.getOrDefault(r.s("source_url"), new D());
             listings.add(D.of("material", r.s("material_name"), "supplier", r.s("supplier_name"), "score", r.s("score"), "tier", r.s("tier"), "rank", r.s("rank"), "recommended", r.s("recommended"),
@@ -231,7 +226,7 @@ public final class Scraper {
         listings.sort(Comparator.comparing((D x) -> x.s("material")).thenComparing(x -> -Py.num(x.get("score"), -1)));
         D doc = D.of("generated_at", Py.fmt(Py.now(), "yyyy-MM-dd'T'HH:mm:ss"), "count", listings.size(), "scraped_ok", scraped.values().stream().filter(x -> x.b("ok")).count(), "pages", jobs.size(),
                 "note", "Listed prices are what the public page showed at retrieval time; confirm with the supplier before paying.", "listings", listings);
-        Disk.write(out.resolve("supplier_listings.json"), Json.pretty(doc));
+        Disk.save(out.resolve("supplier_listings.txt"), doc);
         return doc;
     }
 }

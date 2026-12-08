@@ -1,14 +1,14 @@
 package com.enterprisebuddy.util;
 
+import com.enterprisebuddy.arrays.Dict;
+
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
 
 /** Settings from environment variables; a local .env file (never committed) fills in whatever is not set. */
 public final class Env {
     private Env() {}
 
-    private static final Map<String, String> FILE = new HashMap<>();
+    private static final Dict<String, String> FILE = new Dict<>();
 
     static {
         Path p = Disk.ROOT.resolve(".env");

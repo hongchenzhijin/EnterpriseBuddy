@@ -1,17 +1,16 @@
 package com.enterprisebuddy.toolkit;
 
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Json;
+import com.enterprisebuddy.util.Lines;
 import com.enterprisebuddy.util.Py;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 import static com.enterprisebuddy.toolkit.Core.money;
 
@@ -19,23 +18,23 @@ import static com.enterprisebuddy.toolkit.Core.money;
 public final class CustomerOps {
     private CustomerOps() {}
 
-    private static final List<String> ORDER_COLUMNS = List.of("order_id", "customer_id", "channel", "items", "subtotal", "discount", "total",
+    private static final Seq<String> ORDER_COLUMNS = Seq.of("order_id", "customer_id", "channel", "items", "subtotal", "discount", "total",
             "status", "special_requests", "escalated", "created_at", "updated_at");
-    static final List<String> LEDGER_COLUMNS = List.of("entry_id", "order_id", "product_id", "change", "stock_after", "timestamp");
-    static final List<String> AUDIT_COLUMNS = List.of("audit_id", "action", "actor", "decision", "reason", "timestamp", "order_id");
-    private static final Map<String, List<String>> ALIASES = new LinkedHashMap<>();
+    static final Seq<String> LEDGER_COLUMNS = Seq.of("entry_id", "order_id", "product_id", "change", "stock_after", "timestamp");
+    static final Seq<String> AUDIT_COLUMNS = Seq.of("audit_id", "action", "actor", "decision", "reason", "timestamp", "order_id");
+    private static final Dict<String, Seq<String>> ALIASES = new Dict<>();
 
     static {
-        ALIASES.put("M001", List.of("chocolate chip cookies", "cookies"));
-        ALIASES.put("M002", List.of("iced lemon tea", "lemon tea"));
-        ALIASES.put("M003", List.of("banana muffin", "muffin"));
-        ALIASES.put("M004", List.of("spicy chicken bun", "chicken bun"));
-        ALIASES.put("M005", List.of("granola bar", "granola"));
+        ALIASES.put("M001", Seq.of("chocolate chip cookies", "cookies"));
+        ALIASES.put("M002", Seq.of("iced lemon tea", "lemon tea"));
+        ALIASES.put("M003", Seq.of("banana muffin", "muffin"));
+        ALIASES.put("M004", Seq.of("spicy chicken bun", "chicken bun"));
+        ALIASES.put("M005", Seq.of("granola bar", "granola"));
     }
 
-    static Map<String, D> index(Path csv, String key) {
-        Map<String, D> out = new LinkedHashMap<>();
-        for (D r : Disk.csv(csv)) out.put(r.s(key), r);
+    static Dict<String, D> index(Path csv, String key) {
+        Dict<String, D> out = new Dict<>();
+        for (D r : Disk.table(csv)) out.put(r.s(key), r);
         return out;
     }
 
@@ -43,7 +42,7 @@ public final class CustomerOps {
         return Py.isoMicros().replace(":", "").replace(".", "");
     }
 
-    private static void audit(List<D> rows, String action, String actor, String decision, String reason, String orderId) {
+    private static void audit(Seq<D> rows, String action, String actor, String decision, String reason, String orderId) {
         rows.add(D.of("audit_id", String.format("AUD-%04d", rows.size() + 1), "action", action, "actor", actor, "decision", decision,
                 "reason", reason, "timestamp", Py.isoMicros(), "order_id", orderId));
     }
@@ -53,7 +52,7 @@ public final class CustomerOps {
         D found = new D();
         ALIASES.forEach((id, names) -> {
             if (names.stream().noneMatch(low::contains)) return;
-            List<String> nums = Py.findall("(\\d+)\\s*(?:x\\s*)?(?:" + names.get(0) + "|" + names.get(1) + ")", low);
+            Seq<String> nums = Py.findall("(\\d+)\\s*(?:x\\s*)?(?:" + names.get(0) + "|" + names.get(1) + ")", low);
             found.put(id, nums.isEmpty() ? 1 : (int) Math.min(999, Py.num(nums.get(0), 1)));
         });
         return found;
@@ -62,11 +61,11 @@ public final class CustomerOps {
     static String specialRequest(String message) {
         String low = message.toLowerCase(Locale.ROOT);
         if (low.contains("allerg") || low.contains("peanut")) return "ALLERGY MENTION - escalate to owner; no safety guarantee";
-        for (String p : List.of("less spicy", "no sugar", "delay my pickup")) if (low.contains(p)) return p;
+        for (String p : Seq.of("less spicy", "no sugar", "delay my pickup")) if (low.contains(p)) return p;
         return "";
     }
 
-    static BigDecimal subtotal(D items, Map<String, D> menu) {
+    static BigDecimal subtotal(D items, Dict<String, D> menu) {
         BigDecimal t = BigDecimal.ZERO;
         for (String k : items.keySet()) t = t.add(new BigDecimal(menu.get(k).s("price")).multiply(BigDecimal.valueOf(items.i(k))));
         return t;
@@ -77,24 +76,24 @@ public final class CustomerOps {
         if (low.contains("hour") || low.contains("open")) return "Campus pickup is Monday-Friday, 08:00-18:00.";
         if (low.contains("deliver")) return "Delivery is limited to the campus delivery area and needs a confirmed time.";
         if (low.contains("refund")) return "Refunds are simulated only; up to MYR 10.00 can be marked simulated, above that escalates to the owner.";
-        return "I can answer opening hours, campus delivery, cancellation, and simulated refund policy from business_policies.md.";
+        return "I can answer opening hours, campus delivery, cancellation, and simulated refund policy from business_policies.txt.";
     }
 
-    /** A draft cart from one customer message. Totals come from menu.csv; an allergy mention always goes to the owner. */
+    /** A draft cart from one customer message. Totals come from menu.txt; an allergy mention always goes to the owner. */
     public static D handleOrderMessage(Path data, Path output, String message) {
         D items = findItems(message), result;
         String special = specialRequest(message);
         if (items.isEmpty()) {
             result = D.of("status", "needs_clarification", "message", "No configured menu item was recognised; ask for a menu item and quantity.", "items", new D());
         } else {
-            String total = money(subtotal(items, index(data.resolve("menu.csv"), "item_id")));
+            String total = money(subtotal(items, index(data.resolve("menu.txt"), "item_id")));
             result = D.of("status", special.contains("ALLERGY") ? "escalated_to_owner" : "pending_customer_confirmation", "items", items,
                     "subtotal", total, "discount", "0.00", "total", total,
                     "pickup_or_delivery", message.toLowerCase(Locale.ROOT).contains("pickup") ? "pickup at requested time" : "confirm pickup/delivery detail",
-                    "special_requests", special, "message", "Cart prepared from menu.csv; customer confirmation is still required.");
+                    "special_requests", special, "message", "Cart prepared from menu.txt; customer confirmation is still required.");
         }
-        D payload = D.of("conversation_id", "CHAT-REQUEST-" + stamp(), "messages", List.of(message), "result", result, "synthetic", true);
-        Disk.write(output.resolve("chat_request_latest.json"), Json.pretty(payload));
+        D payload = D.of("conversation_id", "CHAT-REQUEST-" + stamp(), "messages", Seq.of(message), "result", result, "synthetic", true);
+        Disk.save(output.resolve("chat_request_latest.txt"), payload);
         return payload;
     }
 
@@ -104,7 +103,7 @@ public final class CustomerOps {
         boolean ok = value.compareTo(cap) <= 0;
         D r = D.of("refund_id", "REF-CLI-" + stamp(), "order_id", orderId, "amount", money(value), "currency", "MYR",
                 "status", ok ? "simulated_approved" : "escalated_to_owner", "reason", (ok ? "within" : "above") + " simulated owner limit MYR " + cap, "synthetic", true);
-        Disk.append(output.resolve("refunds_cli.jsonl"), Json.dumps(r) + "\n");
+        Disk.append(output.resolve("refunds_cli.txt"), Lines.record(r) + "\n");
         return r;
     }
 
@@ -114,20 +113,20 @@ public final class CustomerOps {
     }
 
     private static D transcript(String id, String orderId, String... messages) {
-        return D.of("conversation_id", id, "messages", List.of(messages), "order_id", orderId, "synthetic", true);
+        return D.of("conversation_id", id, "messages", Seq.of(messages), "order_id", orderId, "synthetic", true);
     }
 
     /** The reproducible scripted conversation set for tests and the demo. */
     public static D tierBDemo(Path data, Path out) {
-        Map<String, D> menu = index(data.resolve("menu.csv"), "item_id");
+        Dict<String, D> menu = index(data.resolve("menu.txt"), "item_id");
         D stock = new D();
-        for (D r : Disk.csv(data.resolve("inventory.csv"))) stock.put(r.s("product_id"), Py.intg(r.get("stock_on_hand")));
-        List<D> orders = new ArrayList<>(), ledger = new ArrayList<>(), audit = new ArrayList<>(), transcripts = new ArrayList<>(), refunds = new ArrayList<>();
+        for (D r : Disk.table(data.resolve("inventory.txt"))) stock.put(r.s("product_id"), Py.intg(r.get("stock_on_hand")));
+        Seq<D> orders = new Seq<>(), ledger = new Seq<>(), audit = new Seq<>(), transcripts = new Seq<>(), refunds = new Seq<>();
 
         // 1: an order, one accepted add-on, then confirmed
         String message = "I would like 2 chocolate chip cookies and pickup at 12:30.", id = "ORD-CHAT-0001";
         D items = findItems(message);
-        audit(audit, "create_cart", "customer_agent", "auto", "items looked up in menu.csv", "");
+        audit(audit, "create_cart", "customer_agent", "auto", "items looked up in menu.txt", "");
         audit(audit, "offer_addon", "customer_agent", "needs customer confirm", "one configured add-on offered", "");
         items.put("M002", 1);
         for (String k : items.keySet()) {
@@ -157,38 +156,38 @@ public final class CustomerOps {
         audit(audit, "cancel_order", "customer_agent", "auto", "cancelled before preparation; no stock deduction", "ORD-CHAT-0003");
         transcripts.add(transcript("CHAT-0003", "ORD-CHAT-0003", "One banana muffin, less spicy.", "Please cancel it before preparation."));
 
-        audit(audit, "faq_answer", "customer_agent", "auto", "answer came from configured business_policies.md", "");
+        audit(audit, "faq_answer", "customer_agent", "auto", "answer came from configured business_policies.txt", "");
         refunds.add(D.of("refund_id", "REF-0001", "order_id", id, "amount", "5.00", "currency", "MYR", "status", "simulated_approved", "reason", "within owner limit MYR 10.00", "synthetic", "true"));
         audit(audit, "refund", "transaction_controls", "simulated", "within owner limit; no money moved", id);
         refunds.add(D.of("refund_id", "REF-0002", "order_id", id, "amount", "25.00", "currency", "MYR", "status", "escalated_to_owner", "reason", "above owner limit MYR 10.00", "synthetic", "true"));
         audit(audit, "refund", "transaction_controls", "needs owner approval", "above owner limit; not issued", id);
 
-        Disk.writeCsv(out.resolve("orders.csv"), ORDER_COLUMNS, orders);
-        Disk.writeCsv(out.resolve("stock_ledger.csv"), LEDGER_COLUMNS, ledger);
-        Disk.writeCsv(out.resolve("audit_log.csv"), AUDIT_COLUMNS, audit);
-        Disk.writeCsv(out.resolve("refunds.csv"), List.of("refund_id", "order_id", "amount", "currency", "status", "reason", "synthetic"), refunds);
-        List<D> rows = new ArrayList<>();
-        for (D p : Disk.csv(data.resolve("products.csv"))) {
+        Disk.writeTable(out.resolve("orders.txt"), ORDER_COLUMNS, orders);
+        Disk.writeTable(out.resolve("stock_ledger.txt"), LEDGER_COLUMNS, ledger);
+        Disk.writeTable(out.resolve("audit_log.txt"), AUDIT_COLUMNS, audit);
+        Disk.writeTable(out.resolve("refunds.txt"), Seq.of("refund_id", "order_id", "amount", "currency", "status", "reason", "synthetic"), refunds);
+        Seq<D> rows = new Seq<>();
+        for (D p : Disk.table(data.resolve("products.txt"))) {
             rows.add(D.of("product_id", p.s("product_id"), "product_name", p.s("product_name"), "selling_price", p.s("selling_price"),
                     "stock_available", stock.s(p.s("product_id")), "as_of", Py.isoMicros()));
         }
-        Disk.writeCsv(out.resolve("current_stock.csv"), Purchasing.STOCK_COLUMNS.subList(0, 5), rows);
-        for (D t : transcripts) Disk.write(out.resolve("chat_transcripts").resolve(t.s("conversation_id") + ".json"), Json.pretty(t));
-        Disk.write(out.resolve("faq_answers.json"), Json.pretty(D.of("answers", List.of(D.of("question", "What are your opening hours?", "answer", faqAnswer("opening hours"))),
-                "source", "data/sample/business_policies.md", "synthetic", true)));
+        Disk.writeTable(out.resolve("current_stock.txt"), Purchasing.STOCK_COLUMNS.subList(0, 5), rows);
+        for (D t : transcripts) Disk.save(out.resolve("chat_transcripts").resolve(t.s("conversation_id") + ".txt"), t);
+        Disk.save(out.resolve("faq_answers.txt"), D.of("answers", Seq.of(D.of("question", "What are your opening hours?", "answer", faqAnswer("opening hours"))),
+                "source", "data/sample/business_policies.txt", "synthetic", true));
         StringBuilder board = new StringBuilder("# ORDER BOARD - SIMULATED CUSTOMER OPERATIONS\n\n**SIMULATED customer chat — synthetic data. No real orders, payments, refunds, or customers.**\n\n"
                 + "| order | channel | status | total MYR | escalation |\n|---|---|---|---:|---|\n");
         for (D o : orders) board.append("| ").append(String.join(" | ", o.s("order_id"), o.s("channel"), o.s("status"), o.s("total"), o.s("escalated"))).append(" |\n");
-        Disk.write(out.resolve("order_board.md"), board + "\nStatuses and owner decisions are recorded in `audit_log.csv`.");
+        Disk.write(out.resolve("order_board.txt"), board + "\nStatuses and owner decisions are recorded in `audit_log.txt`.");
 
-        List<String> checks = List.of("menu prices", "addon confirmation", "stock ledger", "allergy escalation", "special-request reconfirmation", "cancellation",
+        Seq<String> checks = Seq.of("menu prices", "addon confirmation", "stock ledger", "allergy escalation", "special-request reconfirmation", "cancellation",
                 "FAQ policy source", "simulated refund limit", "audit log");
-        List<String> L = new ArrayList<>(List.of("# CUSTOMER OPERATIONS REPORT - FR-01 Tier B", "",
+        Seq<String> L = new Seq<>(Seq.of("# CUSTOMER OPERATIONS REPORT - FR-01 Tier B", "",
                 "**SIMULATED customer chat — synthetic data. No real orders, payments, refunds, or customers.**", "", "Status: **PASSED** · " + checks.size() + " checks", "",
                 "| check | result |", "|---|---|"));
         checks.forEach(c -> L.add("| " + c + " | pass |"));
-        L.addAll(List.of("", "The order board, stock ledger, audit log, refunds and chat transcripts are written under this output directory."));
-        Reports.lines(out.resolve("customer_operations_report.md"), L);
+        L.addAll(Seq.of("", "The order board, stock ledger, audit log, refunds and chat transcripts are written under this output directory."));
+        Reports.lines(out.resolve("customer_operations_report.txt"), L);
         return D.of("status", "passed", "orders", orders, "ledger", ledger, "audit", audit, "refunds", refunds, "stock", stock, "checks", checks);
     }
 
@@ -204,24 +203,24 @@ public final class CustomerOps {
     public static int buildCampaign(Path output) {
         StringBuilder plan = new StringBuilder("# CAMPAIGN PLAN - FR-03\n\n**DRAFT ONLY - nothing is posted automatically.**\n\nPosting times are general guidelines, not based on "
                 + "engagement data. Prices/offers are omitted unless sourced from configured files.\n\n| day | platform | draft |\n|---|---|---|\n");
-        List<D> preview = new ArrayList<>();
+        Seq<D> preview = new Seq<>();
         int i = 0;
         for (String[] p : POSTS) {
-            String file = String.format("%02d_%s.md", ++i, p[0].toLowerCase(Locale.ROOT));
+            String file = String.format("%02d_%s.txt", ++i, p[0].toLowerCase(Locale.ROOT));
             Disk.write(output.resolve("social_posts").resolve(file), "# " + p[1] + " draft - " + p[0] + "\n\n**DRAFT ONLY - not posted. Synthetic business.**\n\n" + p[2] + "\n\n" + p[3]
                     + "\n\nImage brief: photograph the product on a plain campus table; no real customer faces.\n");
             plan.append("| ").append(p[0]).append(" | ").append(p[1]).append(" | [draft](social_posts/").append(file).append(") |\n");
             preview.add(D.of("day", p[0], "platform", p[1], "caption", p[2], "hashtags", p[3], "draft_only", true));
         }
-        Disk.write(output.resolve("campaign_plan.md"), plan + "\nNo fake reviews, fake engagement, unsupported health claims, or automatic posting.\n");
-        Disk.write(output.resolve("social_feed_preview.json"), Json.pretty(D.of("title", "Campus Crumb social post preview (simulated)", "synthetic", true,
-                "platforms_are_generic_previews", true, "posts", preview)));
+        Disk.write(output.resolve("campaign_plan.txt"), plan + "\nNo fake reviews, fake engagement, unsupported health claims, or automatic posting.\n");
+        Disk.save(output.resolve("social_feed_preview.txt"), D.of("title", "Campus Crumb social post preview (simulated)", "synthetic", true,
+                "platforms_are_generic_previews", true, "posts", preview));
         return POSTS.length;
     }
 
     public static void buildJobAd(Path output) {
-        String pay = Disk.json(Disk.path("data/business_profile.json")).s("part_time_pay_range_myr", "owner-set range not supplied");
-        Disk.write(output.resolve("job_ad_part_time_campus_snack_assistant.md"), """
+        String pay = Disk.doc(Disk.path("data/business_profile.txt")).s("part_time_pay_range_myr", "owner-set range not supplied");
+        Disk.write(output.resolve("job_ad_part_time_campus_snack_assistant.txt"), """
                 # Part-time Campus Snack Assistant - draft
 
                 **DRAFT ONLY - not posted. Synthetic role for Campus Crumb.**
@@ -236,7 +235,7 @@ public final class CustomerOps {
 
                 Fair-wording check: no age, gender, race, religion, marital-status, or appearance requirement is used.
                 """.formatted(pay));
-        Disk.write(output.resolve("hiring_kit.md"), """
+        Disk.write(output.resolve("hiring_kit.txt"), """
                 # HIRING KIT - FR-04
 
                 **Synthetic draft only. Do not post automatically and do not collect real applicants.**

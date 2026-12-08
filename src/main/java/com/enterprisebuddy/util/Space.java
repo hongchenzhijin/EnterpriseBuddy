@@ -1,8 +1,9 @@
 package com.enterprisebuddy.util;
 
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.SafeDict;
+
 import java.nio.file.Path;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -22,7 +23,7 @@ public final class Space {
     /** When "seen" was last written to disk. */
     public volatile long noted;
     public volatile boolean closed;
-    private final Map<Object, Object> memory = new ConcurrentHashMap<>();
+    private final Dict<Object, Object> memory = new SafeDict<>();
 
     public Space(String id, Path home, boolean demo) {
         this.id = id;

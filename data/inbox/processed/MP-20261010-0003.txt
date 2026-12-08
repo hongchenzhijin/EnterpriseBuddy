@@ -1,0 +1,12 @@
+schema=enterprise_buddy.marketplace_order.v1
+external_order_id=MP-20261010-0003
+channel=simulated_marketplace
+created_at=2026-10-10T15:45:00+08:00
+buyer|buyer_id=B-0003|display_name=Synthetic Buyer 3|delivery_area=Campus Block C
+items[]|product_id=P001|product_name=Chocolate Chip Cookies (6pcs)|quantity=1|unit_price="6.00"
+voucher_or_bundle|promo_id=|discount="0.00"
+shipping|method=standard|fee="3.00"
+payment|method_type=e-wallet|status=simulated_paid
+buyer_note=Synthetic buyer note.
+displayed_total="9.00"
+synthetic=true

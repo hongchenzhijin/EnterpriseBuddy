@@ -1,0 +1,12 @@
+schema=enterprise_buddy.marketplace_status.v1
+external_order_id=MP-20261010-0004
+order_id=ORD-MP-20261010-0004
+status=rejected_invalid
+history[]|status=rejected_invalid|at=2026-10-10T15:43:24.535984+08:00
+tracking_no=SIM-TRK-0-0004
+courier=SimuExpress (simulated)
+label_path=null
+message_to_buyer=Simulated status update only.
+reason=displayed_total 0.00 does not match Enterprise Buddy recomputed total 7.50
+updated_at=2026-10-10T15:43:24.535996+08:00
+synthetic=true

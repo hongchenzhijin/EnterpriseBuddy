@@ -4,6 +4,9 @@ import com.enterprisebuddy.agent.Assistant;
 import com.enterprisebuddy.agent.Ilmu;
 import com.enterprisebuddy.agent.Run;
 import com.enterprisebuddy.agent.Runs;
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.Flow;
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.console.AppData;
 import com.enterprisebuddy.console.Automations;
 import com.enterprisebuddy.console.Dashboard;
@@ -27,14 +30,9 @@ import com.enterprisebuddy.util.Space;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.regex.Matcher;
-import java.util.stream.Collectors;
 
 import static com.enterprisebuddy.util.Py.cut;
 import static com.enterprisebuddy.util.Py.f2;
@@ -68,7 +66,7 @@ final class Routes {
     }
 
     private static Path choices() {
-        return Disk.path("data/output/supplier_order_choices.json");
+        return Disk.path("data/output/supplier_order_choices.txt");
     }
 
     // ------------------------------------------------------------ GET
@@ -77,7 +75,7 @@ final class Routes {
         boolean all = bid.equals(Workspace.ALL);
         switch (path) {
             case "/api/status": {
-                List<Run> live = Runs.live();
+                Seq<Run> live = Runs.live();
                 Run first = live.isEmpty() ? null : live.get(0);
                 return D.of("cli", Ilmu.ready(), "model", Ilmu.MODEL, "busy", first == null ? null : first.id(), "elapsed_s", first == null || !first.b("started_ms") ? null : (System.currentTimeMillis() - first.lng("started_ms")) / 1000,
                         "active", live.stream().map(Run::id).toList(), "running", live.stream().filter(r -> !r.b("queued")).count(), "queued", live.stream().filter(r -> r.b("queued")).count(), "max_parallel", Runs.MAX_PARALLEL);
@@ -89,7 +87,7 @@ final class Routes {
                 return out;
             }
             case "/api/tasks": return D.of("tasks", Tasks.tasks(bid, Workspace.biz(bid).s("owner_type")));
-            case "/api/settings": return D.of("app", Settings.app(), "connections", all ? List.of() : Settings.connections(bid), "shop_menu", all ? List.of() : Settings.shopMenu(bid), "business_id", bid);
+            case "/api/settings": return D.of("app", Settings.app(), "connections", all ? Seq.of() : Settings.connections(bid), "shop_menu", all ? Seq.of() : Settings.shopMenu(bid), "business_id", bid);
             case "/api/shop/info": {
                 D b = Workspace.business(bid);
                 if (b == null) return error(404, "unknown shop");
@@ -109,13 +107,13 @@ final class Routes {
                 try {
                     return D.of("suggestions", AppData.suggestions(bid));
                 } catch (RuntimeException e) {  // the welcome screen falls back to generic prompts
-                    return D.of("suggestions", List.of(), "error", Py.msg(e));
+                    return D.of("suggestions", Seq.of(), "error", Py.msg(e));
                 }
             case "/api/appdata": return AppData.dataset(bid, q.s("name"));
             case "/api/dashboard": return all ? Dashboard.all() : Dashboard.business(bid);
             case "/api/search": return D.of("results", Views.search(q.s("q"), q.s("business_id", Workspace.ALL)));
             case "/api/todos": {
-                Map<String, String> names = new HashMap<>();
+                Dict<String, String> names = new Dict<>();
                 Workspace.businesses().forEach(b -> names.put(b.s("id"), b.s("name")));
                 return D.of("todos", Workspace.todos(bid).stream().map(t -> t.with("business", names.getOrDefault(t.s("business_id"), ""))).toList());
             }
@@ -133,13 +131,14 @@ final class Routes {
             case "/api/roadmap": return Views.roadmap(bid);
             case "/api/activity": return D.of("rows", Views.activity(bid));
             case "/api/conversations": {
-                Map<String, Long> live = Runs.live().stream().collect(Collectors.groupingBy(r -> r.s("conversation_id"), Collectors.counting()));
-                return D.of("conversations", Workspace.conversations(q.b("business_id") ? q.s("business_id") : null).stream().map(c -> c.with("running", live.getOrDefault(c.s("id"), 0L))).toList());
+                Dict<String, Integer> live = new Dict<>();
+                for (Run r : Runs.live()) live.merge(r.s("conversation_id"), 1, Integer::sum);
+                return D.of("conversations", Workspace.conversations(q.b("business_id") ? q.s("business_id") : null).stream().map(c -> c.with("running", live.getOrDefault(c.s("id"), 0))).toList());
             }
             case "/api/guides": return D.of("guides", Runs.guides());
             case "/api/listings": {
-                Path p = Disk.path("data/output/supplier_listings.json");
-                return Disk.exists(p) ? Disk.json(p) : D.of("listings", List.of(), "missing", true);
+                Path p = Disk.path("data/output/supplier_listings.txt");
+                return Disk.exists(p) ? Disk.doc(p) : D.of("listings", Seq.of(), "missing", true);
             }
             case "/api/choices": return Views.rows(choices());
             case "/api/nearby": {
@@ -147,7 +146,7 @@ final class Routes {
                 int radius = Math.max(300, Math.min(q.i("radius", 2000), 5000));
                 D res = Places.nearby(query, kind, radius);
                 if (res.b("error")) return new Reply(res, 502);
-                if (Workspace.business(q.s("business_id")) != null) Workspace.addCollected(q.s("business_id"), List.of(Disk.rel(Places.cacheFile(query, kind, radius))));
+                if (Workspace.business(q.s("business_id")) != null) Workspace.addCollected(q.s("business_id"), Seq.of(Disk.rel(Places.cacheFile(query, kind, radius))));
                 return res;
             }
             case "/api/geocode": {
@@ -164,15 +163,15 @@ final class Routes {
         }
         if ((m = at("/api/channels/(\\w+)/thread", path)) != null) {
             D th = Inbox.threadFor(m.group(1), q.s("handle"), bid);
-            return th == null ? D.of("messages", List.of()) : th;
+            return th == null ? D.of("messages", Seq.of()) : th;
         }
         if ((m = at("/api/conversations/([\\w-]+)", path)) != null) {
             D c = Workspace.conversation(m.group(1));
             if (c == null) return error(404, "unknown conversation");
-            List<Object> runs = new ArrayList<>();
+            Seq<Object> runs = new Seq<>();
             for (D t : c.ds("turns")) {
                 Run r = Runs.get(t.s("run_id"));
-                runs.add(r != null ? Json.parse(r.json()) : D.of("run_id", t.s("run_id"), "request", t.s("request"), "state", "missing", "events", List.of()));
+                runs.add(r != null ? Json.parse(r.json()) : D.of("run_id", t.s("run_id"), "request", t.s("request"), "state", "missing", "events", Seq.of()));
             }
             return c.set("runs", runs);
         }
@@ -275,7 +274,7 @@ final class Routes {
                 return Automations.autopost(bid);
             case "/api/autopost/run":
                 needAi();
-                Runs.POOL.submit(() -> Assistant.autopost(bid, null));
+                Runs.POOL.execute(() -> Assistant.autopost(bid, null));
                 return D.of("started", true);
             case "/api/events": return Social.addEvent(bid, body.s("title"), body.s("date"), body.s("time"), body.s("note"));
             case "/api/businesses": {
@@ -285,7 +284,7 @@ final class Routes {
                 return b;
             }
             case "/api/channels/linkedin/candidates": {
-                int n = Inbox.addCandidates(sent instanceof List<?> l ? D.of("x", l).onlyDicts("x") : body.onlyDicts("candidates"));
+                int n = Inbox.addCandidates(sent instanceof Seq<?> l ? D.of("x", l).onlyDicts("x") : body.onlyDicts("candidates"));
                 Inbox.scan();
                 return D.of("added", n);
             }
@@ -309,7 +308,7 @@ final class Routes {
                 return Tasks.daily(bid);
             case "/api/tasks/run": {
                 needAi();
-                List<String> ids = body.b("all") ? Tasks.tasks(bid, Workspace.biz(bid).s("owner_type")).stream().filter(t -> t.s("mode").equals("ai")).map(t -> t.s("id")).toList() : body.strs("ids");
+                Seq<String> ids = body.b("all") ? Tasks.tasks(bid, Workspace.biz(bid).s("owner_type")).stream().filter(t -> t.s("mode").equals("ai")).map(t -> t.s("id")).toList() : body.strs("ids");
                 return D.of("queued", Tasks.run(bid, ids, t -> Assistant.runTask(bid, t)));
             }
             case "/api/automations/rule/create": return Views.createRule(bid, body.s("material"));
@@ -350,7 +349,7 @@ final class Routes {
             case "/api/scrape": {
                 Toolkit.Out out;
                 synchronized (Runs.EXEC_LOCK.get()) {
-                    out = Toolkit.run(List.of("scrape"));
+                    out = Toolkit.run(Seq.of("scrape"));
                 }
                 Runs.audit("action", "scrape_suppliers", "exit", out.exit());
                 return D.of("exit", out.exit(), "output", Py.tail(out.text(), 3000));
@@ -378,7 +377,7 @@ final class Routes {
             D s = Social.setSlot(bid, m.group(1), "status", act.equals("cancel") ? "cancelled" : "planned");
             if (act.equals("now")) {
                 needAi();
-                Runs.POOL.submit(() -> Assistant.autopost(bid, s));
+                Runs.POOL.execute(() -> Assistant.autopost(bid, s));
             }
             return s;
         }
@@ -408,7 +407,7 @@ final class Routes {
             if (o.s("status").equals("done")) {
                 String owner = o.s("business_id", Workspace.SAMPLE);
                 Assistant.jobDone(owner, "Completed customer order " + o.s("id") + " (order #" + Inbox.orders(owner, "done").size() + " delivered)",
-                        o.ds("items").stream().map(i -> i.s("qty") + "x " + i.s("item")).collect(Collectors.joining(", ")) + " · MYR " + o.s("total"), "customer order", "order:" + o.s("id"));
+                        o.ds("items").stream().map(i -> i.s("qty") + "x " + i.s("item")).join(", ") + " · MYR " + o.s("total"), "customer order", "order:" + o.s("id"));
             }
             return o;
         }
@@ -460,7 +459,7 @@ final class Routes {
         if (cart.lines().isEmpty()) return error(400, "Your cart is empty.");
         if (name.isEmpty()) return error(400, "Please give a name for the order.");
         D th = Inbox.incoming("shop", D.of("handle", "shop-" + cut(Py.sub("[^\\p{L}\\p{N}_]+", "-", name.toLowerCase(Locale.ROOT)), 30), "name", name),
-                "🛒 New online order: " + cart.lines().stream().map(x -> x.s("qty") + "× " + x.s("item")).collect(Collectors.joining(", ")) + " — MYR " + total + ", " + how + (when.isEmpty() ? "" : " " + when)
+                "🛒 New online order: " + cart.lines().stream().map(x -> x.s("qty") + "× " + x.s("item")).join(", ") + " — MYR " + total + ", " + how + (when.isEmpty() ? "" : " " + when)
                         + (note.isEmpty() ? "" : ". Note: " + note), bid);
         D o = Inbox.addOrder(D.of("business_id", bid, "thread_id", th.s("id"), "channel", "shop", "customer", name, "phone", cut(body.s("phone"), 20), "items", cart.lines(), "total", total, "fulfilment", how,
                 "address", how.equals("delivery") ? cut(body.s("address"), 160) : "", "when", when, "notes", note, "source", "online shop", "payment", "pay on pickup/delivery (simulated)"));
@@ -473,10 +472,10 @@ final class Routes {
         String handle = cut(Py.strip(Py.sub("[^a-z0-9]+", "-", body.s("email", body.s("name", "applicant")).toLowerCase(Locale.ROOT)), "-"), 40);
         double pay = Py.num(body.get("expected_pay"), Double.NaN);
         D c = D.of("handle", handle, "name", cut(body.s("name"), 80), "headline", "Applied via Easy Apply" + (body.b("headline") ? " · " + cut(body.s("headline"), 80) : ""),
-                "skills", java.util.Arrays.stream(body.s("skills").split(",")).map(String::trim).filter(x -> !x.isEmpty()).limit(12).toList(), "availability", body.strs("availability").stream().filter(Inbox.DAYS::contains).toList(),
-                "location", cut(body.s("location"), 120), "certs", body.strs("certs").stream().filter(List.of("food handler", "typhoid")::contains).toList(), "profile_url", "", "about", "Resume: " + cut(body.s("resume", "not attached"), 200),
+                "skills", Flow.of(body.s("skills").split(",")).map(String::trim).filter(x -> !x.isEmpty()).limit(12).toList(), "availability", body.strs("availability").stream().filter(Inbox.DAYS::contains).toList(),
+                "location", cut(body.s("location"), 120), "certs", body.strs("certs").stream().filter(Seq.of("food handler", "typhoid")::contains).toList(), "profile_url", "", "about", "Resume: " + cut(body.s("resume", "not attached"), 200),
                 "expected_pay", Double.isNaN(pay) ? null : pay, "source", "Easy Apply");
-        Inbox.addCandidates(List.of(c));
+        Inbox.addCandidates(Seq.of(c));
         Inbox.edit(d -> {
             d.ds("candidates").stream().filter(x -> x.s("handle").equals(handle)).forEach(x -> x.put("applied_job", body.s("job_id")));
             return null;
@@ -507,28 +506,25 @@ final class Routes {
         else if (body.d("delivery").b("name")) rec.put("delivery_location", Views.pick(body.d("delivery"), "query", "name", "lat", "lon"));
         else return error(400, "Online orders need a delivery location.");
         synchronized (Store.LOCK) {
-            List<D> rows = Views.rows(choices());
+            Seq<D> rows = Views.rows(choices());
             rows.add(rec);
-            Disk.write(choices(), Json.pretty(rows));
+            Disk.save(choices(), rows);
         }
         Runs.audit("action", "supplier_choice", "material", rec.s("material"), "supplier", rec.s("supplier"), "mode", mode);
         return D.of("ok", true, "choice", rec);
     }
 
     /** "Reset demo state": the files approved actions change go back to the shipped ones; chats and run history are kept. */
-    private static List<String> reset() {
-        List<String> out = new ArrayList<>(), clear = List.of("data/output/supplier_order_choices.json", "data/workspace/automations.json", "data/workspace/inbox.json", "data/workspace/ingredient_stock.json");
+    private static Seq<String> reset() {
+        Seq<String> out = new Seq<>(), clear = Seq.of("data/output/supplier_order_choices.txt", "data/workspace/automations.txt", "data/workspace/inbox.txt", "data/workspace/ingredient_stock.txt");
         Path base = Disk.path("baseline");
         synchronized (Runs.EXEC_LOCK.get()) {
             synchronized (Store.LOCK) {
-                try (var files = java.nio.file.Files.walk(base)) {
-                    for (Path p : files.filter(java.nio.file.Files::isRegularFile).sorted().toList()) {
-                        String rel = base.relativize(p).toString().replace('\\', '/');
-                        Disk.writeBytes(Disk.path(rel), Disk.bytes(p));
-                        out.add(rel);
-                    }
-                } catch (IOException e) {
-                    throw new IllegalStateException("the shipped demo files are missing: " + Py.msg(e));
+                if (!Disk.exists(base)) throw new IllegalStateException("the shipped demo files are missing");
+                for (Path p : Disk.walk(base)) {
+                    String rel = base.relativize(p).toString().replace('\\', '/');
+                    Disk.writeBytes(Disk.path(rel), Disk.bytes(p));
+                    out.add(rel);
                 }
                 for (String rel : clear) {
                     if (!Disk.exists(Disk.path(rel))) continue;

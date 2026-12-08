@@ -1,5 +1,8 @@
 package com.enterprisebuddy.shopee;
 
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.Flow;
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Json;
@@ -20,13 +23,9 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Random;
 import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
@@ -73,8 +72,8 @@ public final class Sim {
         boolean loaded, paused;
         long clock, ratingsAt = -1;
         double speed = 1, ticked;
-        final Map<Long, Double> ratings = new HashMap<>();
-        List<D> pool;
+        final Dict<Long, Double> ratings = new Dict<>();
+        Seq<D> pool;
     }
 
     private static final Space.Own<World> WORLD = new Space.Own<>(World::new);
@@ -90,7 +89,7 @@ public final class Sim {
     }
 
     private static synchronized D text() {
-        if (text == null) text = Disk.json(Disk.path("data/shopee/sim_text.json"));
+        if (text == null) text = Disk.doc(Disk.path("data/shopee/sim_text.txt"));
         return text;
     }
 
@@ -115,7 +114,7 @@ public final class Sim {
             setMeta("paused", false);
             run("COMMIT");
             close();
-            for (String s : List.of("shopee.db-wal", "shopee.db-shm")) Files.deleteIfExists(db.resolveSibling(s));
+            for (String s : Seq.of("shopee.db-wal", "shopee.db-shm")) Files.deleteIfExists(db.resolveSibling(s));
             Files.move(tmp, db, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException | SQLException e) {
             throw new IllegalStateException("cannot install the Shopee world: " + Py.msg(e), e);
@@ -154,12 +153,12 @@ public final class Sim {
         run("DELETE FROM item_daily_stats");
         run("INSERT INTO item_daily_stats SELECT * FROM ids");
         run("DROP TABLE ids");
-        for (String k : List.of("epoch", "sim_now")) setMeta(k, Py.lng(getMeta(k, 0)) + d);
-        List<D> mods = modifiers();
+        for (String k : Seq.of("epoch", "sim_now")) setMeta(k, Py.lng(getMeta(k, 0)) + d);
+        Seq<D> mods = modifiers();
         for (D m : mods) m.put("until", m.lng("until") + d);
         setMeta("modifiers", mods);
         D dis = disruption();
-        for (String k : List.copyOf(dis.keySet())) dis.put(k, dis.lng(k) + d);
+        for (String k : dis.keySet()) dis.put(k, dis.lng(k) + d);
         setMeta("disruption", dis);
     }
 
@@ -182,10 +181,10 @@ public final class Sim {
         return s;
     }
 
-    public static synchronized List<D> all(String sql, Object... args) {
+    public static synchronized Seq<D> all(String sql, Object... args) {
         try (PreparedStatement s = prepare(sql, args); ResultSet r = s.executeQuery()) {
             ResultSetMetaData m = r.getMetaData();
-            List<D> out = new ArrayList<>();
+            Seq<D> out = new Seq<>();
             while (r.next()) {
                 D row = new D();
                 for (int i = 1; i <= m.getColumnCount(); i++) row.put(m.getColumnLabel(i), r.getObject(i));
@@ -199,7 +198,7 @@ public final class Sim {
 
     /** The first row, or null. */
     public static D get(String sql, Object... args) {
-        List<D> rows = all(sql, args);
+        Seq<D> rows = all(sql, args);
         return rows.isEmpty() ? null : rows.get(0);
     }
 
@@ -294,7 +293,7 @@ public final class Sim {
         return RNG.nextDouble() < p;
     }
 
-    private static <T> T pick(List<T> a) {
+    private static <T> T pick(Seq<T> a) {
         return a.get(RNG.nextInt(a.size()));
     }
 
@@ -302,7 +301,7 @@ public final class Sim {
         return pick(text().strs(key));
     }
 
-    private static <T> T weighted(List<T> a, ToDoubleFunction<T> w) {
+    private static <T> T weighted(Seq<T> a, ToDoubleFunction<T> w) {
         double r = RNG.nextDouble() * a.stream().mapToDouble(w).sum();
         for (T t : a) if ((r -= w.applyAsDouble(t)) <= 0) return t;
         return a.get(a.size() - 1);
@@ -310,7 +309,7 @@ public final class Sim {
 
     /** weighted(5, 76, 4, 21): value, weight, value, weight ... */
     private static int weighted(int... vw) {
-        List<Integer> at = new ArrayList<>();
+        Seq<Integer> at = new Seq<>();
         for (int i = 0; i < vw.length; i += 2) at.add(i);
         return vw[weighted(at, i -> vw[i + 1])];
     }
@@ -357,7 +356,7 @@ public final class Sim {
         run("INSERT INTO events(ts, real_ts, type, summary, payload) VALUES(?,?,?,?,?)", now(), System.currentTimeMillis(), type, summary, Json.dumps(D.of(payload)));
     }
 
-    static List<D> events(long since, int limit) {
+    static Seq<D> events(long since, int limit) {
         return all("SELECT id, ts, type, summary FROM events WHERE id > ? ORDER BY id DESC LIMIT ?", since, limit);
     }
 
@@ -379,7 +378,7 @@ public final class Sim {
         return get("SELECT * FROM models WHERE model_id = ?", id);
     }
 
-    static List<D> models(long itemId) {
+    static Seq<D> models(long itemId) {
         return all("SELECT * FROM models WHERE item_id = ? ORDER BY model_id", itemId);
     }
 
@@ -397,7 +396,7 @@ public final class Sim {
             n += dist[i];
             s += dist[i] * (i + 1);
         }
-        return D.of("rating_star", n == 0 ? 0 : Py.round((double) s / n, 2), "rating_count", n, "rating_count_by_star", Arrays.stream(dist).boxed().toList());
+        return D.of("rating_star", n == 0 ? 0 : Py.round((double) s / n, 2), "rating_count", n, "rating_count_by_star", Seq.of(dist[0], dist[1], dist[2], dist[3], dist[4]));
     }
 
     static D shopRating() {
@@ -441,7 +440,7 @@ public final class Sim {
     }
 
     /** prices: [{model_id, original_price}], the new selling price per model. */
-    static void updatePrice(long id, List<D> prices, String source) {
+    static void updatePrice(long id, Seq<D> prices, String source) {
         D it = need(item(id), "item " + id + " not found");
         long t = now();
         tx(() -> {
@@ -459,7 +458,7 @@ public final class Sim {
     }
 
     /** stock: [{model_id, add}] adds units on top of live stock, [{model_id, stock}] sets it. */
-    static void updateStock(long id, List<D> stock, String source) {
+    static void updateStock(long id, Seq<D> stock, String source) {
         D it = need(item(id), "item " + id + " not found");
         tx(() -> {
             for (D s : stock) {
@@ -484,7 +483,7 @@ public final class Sim {
             set.put("description", d);
         }
         String st = f.s("item_status");
-        if (List.of("NORMAL", "UNLIST").contains(st)) set.put("item_status", st);
+        if (Seq.of("NORMAL", "UNLIST").contains(st)) set.put("item_status", st);
         if (set.isEmpty()) throw err("error_param", "nothing to update");
         update("items", "item_id", id, set.set("update_time", now()));
         emit("product.updated", "“" + name(it) + "” " + (st.equals("NORMAL") ? "listed again" : st.equals("UNLIST") ? "unlisted" : "listing updated") + " via " + source, "item_id", id);
@@ -492,7 +491,7 @@ public final class Sim {
 
     /** UPDATE one row; the column names come from this class only. */
     private static void update(String table, String key, Object id, D set) {
-        List<Object> args = new ArrayList<>(set.values());
+        Seq<Object> args = new Seq<>(set.values());
         args.add(id);
         run("UPDATE " + table + " SET " + String.join(" = ?, ", set.keySet()) + " = ? WHERE " + key + " = ?", args.toArray());
     }
@@ -508,7 +507,7 @@ public final class Sim {
     }
 
     // ------------------------------------------------------------ orders and logistics
-    private static final List<String> CANCEL_REASONS = List.of("OUT_OF_STOCK", "CUSTOMER_REQUEST", "UNDELIVERABLE_AREA", "COD_NOT_SUPPORTED");
+    private static final Seq<String> CANCEL_REASONS = Seq.of("OUT_OF_STOCK", "CUSTOMER_REQUEST", "UNDELIVERABLE_AREA", "COD_NOT_SUPPORTED");
 
     static D order(String sn) {
         return get("SELECT * FROM orders WHERE order_sn = ?", sn);
@@ -517,10 +516,10 @@ public final class Sim {
     /** The order when it is in one of these states, else null. */
     private static D orderIn(String sn, String... states) {
         D o = order(sn);
-        return o != null && List.of(states).contains(o.s("order_status")) ? o : null;
+        return o != null && Seq.of(states).contains(o.s("order_status")) ? o : null;
     }
 
-    static List<D> lines(String sn) {
+    static Seq<D> lines(String sn) {
         return all("SELECT * FROM order_items WHERE order_sn = ?", sn);
     }
 
@@ -531,7 +530,7 @@ public final class Sim {
     }
 
     private static Object[] flat(D d) {
-        List<Object> out = new ArrayList<>();
+        Seq<Object> out = new Seq<>();
         d.forEach((k, v) -> {
             out.add(k);
             out.add(v);
@@ -550,24 +549,24 @@ public final class Sim {
     }
 
     private static D carrier(String name) {
-        List<D> all = text().ds("CARRIERS");
+        Seq<D> all = text().ds("CARRIERS");
         return all.stream().filter(c -> c.s("name").equals(name)).findFirst().orElse(all.get(0));
     }
 
     private record Line(D model, D item, int qty) {}
 
     /** lines: [{model_id, quantity}]. Returns the order number. */
-    static synchronized String createOrder(long buyerId, List<D> lines, String payment, String source, String message) {
+    static synchronized String createOrder(long buyerId, Seq<D> lines, String payment, String source, String message) {
         D buyer = get("SELECT * FROM buyers WHERE buyer_user_id = ?", buyerId);
         if (buyer == null) throw err("error_param", "buyer not found");
         long t = now();
-        List<Line> rows = new ArrayList<>();
+        Seq<Line> rows = new Seq<>();
         for (D ln : lines) {
             D m = model(ln.lng("model_id"));
             if (m == null) throw err("error_param", "model " + ln.s("model_id") + " not found");
             D it = item(m.lng("item_id"));
             if (!it.s("item_status").equals("NORMAL")) throw err("error_item_not_available", it.s("item_name") + " is not available");
-            int q = Math.max(1, ln.i("quantity", 1)), already = rows.stream().filter(r -> r.model.lng("model_id") == m.lng("model_id")).mapToInt(Line::qty).sum();
+            int q = Math.max(1, ln.i("quantity", 1)), already = rows.stream().filter(r -> r.model.lng("model_id") == m.lng("model_id")).sumInt(Line::qty);
             if (m.i("stock") < q + already) throw err("error_out_of_stock", "Only " + m.s("stock") + " left for " + name(it) + " (" + m.s("model_name") + ")");
             rows.add(new Line(m, it, q));
         }
@@ -659,7 +658,7 @@ public final class Sim {
 
     static synchronized void sellerCancel(String sn, String reason, String by) {
         D o = need(order(sn), "order " + sn + " not found");
-        if (!List.of("UNPAID", "READY_TO_SHIP").contains(o.s("order_status"))) throw err("error_order_status", "order " + sn + " is " + o.s("order_status") + ", cannot be cancelled by seller");
+        if (!Seq.of("UNPAID", "READY_TO_SHIP").contains(o.s("order_status"))) throw err("error_order_status", "order " + sn + " is " + o.s("order_status") + ", cannot be cancelled by seller");
         if (!CANCEL_REASONS.contains(reason)) throw err("error_param", "cancel_reason must be one of " + String.join(", ", CANCEL_REASONS));
         boolean out = reason.equals("OUT_OF_STOCK");
         if (!out) restoreStock(sn);
@@ -700,14 +699,14 @@ public final class Sim {
 
     private static D openReturn(String sn, String... states) {
         D r = need(returnOf(sn), "return " + sn + " not found");
-        if (!List.of(states).contains(r.s("status"))) throw err("error_return_status", "return " + sn + " is " + r.s("status"));
+        if (!Seq.of(states).contains(r.s("status"))) throw err("error_return_status", "return " + sn + " is " + r.s("status"));
         return r;
     }
 
     private static void setReturn(D r, String status, D extra, String summary) {
         update("returns", "return_sn", r.s("return_sn"), D.of("status", status, "update_time", now()).set(flat(extra)));
         emit("return.updated", summary, "return_sn", r.s("return_sn"), "status", status);
-        D o = List.of("REFUND_PAID", "CLOSED").contains(status) ? orderIn(r.s("order_sn"), "TO_RETURN") : null;
+        D o = Seq.of("REFUND_PAID", "CLOSED").contains(status) ? orderIn(r.s("order_sn"), "TO_RETURN") : null;
         if (o != null) setStatus(o, "COMPLETED", D.of("complete_time", o.b("complete_time") ? o.get("complete_time") : now()), "Order " + o.s("order_sn") + " settled after return " + r.s("return_sn"));
     }
 
@@ -801,7 +800,7 @@ public final class Sim {
     private static double[] chatResponse() {
         long t = now(), conv = -1, pending = -1;
         double threads = 0, answered = 0, total = 0;
-        List<D> msgs = all("SELECT conversation_id, sender, created_timestamp FROM messages WHERE created_timestamp >= ? AND message_type = 'text' ORDER BY conversation_id, created_timestamp", t - 30L * DAY);
+        Seq<D> msgs = all("SELECT conversation_id, sender, created_timestamp FROM messages WHERE created_timestamp >= ? AND message_type = 'text' ORDER BY conversation_id, created_timestamp", t - 30L * DAY);
         msgs.add(D.of("conversation_id", -2));  // closes the last thread
         for (D m : msgs) {
             long at = m.lng("created_timestamp");
@@ -824,7 +823,7 @@ public final class Sim {
     }
 
     // ------------------------------------------------------------ reviews
-    static synchronized void createComment(D line, String orderSn, long buyerId, String username, int stars, String msg, List<String> tags) {
+    static synchronized void createComment(D line, String orderSn, long buyerId, String username, int stars, String msg, Seq<String> tags) {
         long id = get("SELECT COALESCE(MAX(comment_id), 50000000) m FROM comments").lng("m") + 7;
         run("INSERT INTO comments(comment_id, item_id, model_id, order_sn, buyer_user_id, buyer_username, rating_star, comment, create_time, tags) VALUES(?,?,?,?,?,?,?,?,?,?)", id, line.get("item_id"), line.get("model_id"),
                 orderSn, buyerId, username, stars, msg, now(), Json.dumps(tags));
@@ -841,23 +840,23 @@ public final class Sim {
         return D.of("comment_id", id);
     }
 
-    private static int reviewStars(List<String> tags) {
+    private static int reviewStars(Seq<String> tags) {
         if (tags.isEmpty()) return weighted(5, 76, 4, 21, 3, 3);
         if (tags.contains("quality") || tags.contains("packaging")) return weighted(1, 45, 2, 30, 3, 20, 4, 5);
         if (tags.contains("delivery") || tags.contains("value")) return weighted(2, 10, 3, 35, 4, 45, 5, 10);
         return weighted(2, 25, 3, 50, 4, 25);
     }
 
-    private static String reviewText(String key, List<String> tags, int stars) {
+    private static String reviewText(String key, Seq<String> tags, int stars) {
         if (tags.isEmpty()) {
             if (chance(0.22)) return phrase("SHORT_POS");
-            List<String> praise = text().d("ITEM_PRAISE").strs(key);
+            Seq<String> praise = text().d("ITEM_PRAISE").strs(key);
             return !praise.isEmpty() && chance(0.45) ? pick(praise) : phrase("POSITIVE");
         }
-        List<String> parts = new ArrayList<>();
-        if (stars >= 4 && chance(0.6)) parts.add(pick(List.of("Item ok overall.", "Product is fine.", "Barang ok.")));
+        Seq<String> parts = new Seq<>();
+        if (stars >= 4 && chance(0.6)) parts.add(pick(Seq.of("Item ok overall.", "Product is fine.", "Barang ok.")));
         for (String t : tags) {
-            List<String> spec = text().d("ISSUE_ITEM").d(key).strs(t);
+            Seq<String> spec = text().d("ISSUE_ITEM").d(key).strs(t);
             parts.add(pick(!spec.isEmpty() && chance(0.8) ? spec : text().d("ISSUE_GENERIC").strs(t)));
         }
         return String.join(" ", parts);
@@ -889,7 +888,8 @@ public final class Sim {
     private static final double[] HOUR_FACTOR = {0.3, 0.18, 0.1, 0.08, 0.08, 0.15, 0.35, 0.6, 0.85, 1.0, 1.15, 1.3, 1.45, 1.35, 1.2, 1.1, 1.05, 1.1, 1.25, 1.45, 1.7, 1.85, 1.55, 0.9};
 
     static {
-        double avg = Arrays.stream(HOUR_FACTOR).sum() / 24;
+        double avg = 0;
+        for (double f : HOUR_FACTOR) avg += f / 24;
         for (int i = 0; i < 24; i++) HOUR_FACTOR[i] /= avg;
     }
 
@@ -903,12 +903,12 @@ public final class Sim {
         return f;
     }
 
-    private static List<D> modifiers() {
-        return new ArrayList<>(D.of("m", getMeta("modifiers", new ArrayList<>())).ds("m"));
+    private static Seq<D> modifiers() {
+        return new Seq<>(D.of("m", getMeta("modifiers", new Seq<>())).ds("m"));
     }
 
-    private static List<D> activeModifiers() {
-        List<D> m = modifiers();
+    private static Seq<D> activeModifiers() {
+        Seq<D> m = modifiers();
         m.removeIf(x -> x.lng("until") <= now());
         return m;
     }
@@ -924,14 +924,14 @@ public final class Sim {
         return d >= to ? tr.f("end") : 1 + (d - from) / (to - from) * (tr.f("end") - 1);
     }
 
-    private record Ctx(long id, D sim, double rating, boolean boosted, List<D> models, double[] listing) {}
+    private record Ctx(long id, D sim, double rating, boolean boosted, Seq<D> models, double[] listing) {}
 
-    private static List<Ctx> shelf(long t) {
+    private static Seq<Ctx> shelf(long t) {
         if (w().ratingsAt != t / HOUR) {
             w().ratingsAt = t / HOUR;
             w().ratings.clear();
         }
-        List<Ctx> out = new ArrayList<>();
+        Seq<Ctx> out = new Seq<>();
         for (D r : all("SELECT item_id, item_name, description, sim, boost_until FROM items WHERE item_status = 'NORMAL'")) {
             long id = r.lng("item_id");
             out.add(new Ctx(id, jo(r.get("sim")), w().ratings.computeIfAbsent(id, k -> perceivedRating(id, t - 30L * DAY)), r.lng("boost_until") > t,
@@ -950,9 +950,9 @@ public final class Sim {
     private static void traffic(long t0, long t1) {
         double hours = (double) (t1 - t0) / HOUR, hf = HOUR_FACTOR[local(t1).getHour()], df = dayFactor(t1);
         long epoch = Py.lng(getMeta("epoch", t1));
-        List<D> mods = activeModifiers();
-        List<Ctx> items = shelf(t1);
-        List<Arrival> pending = new ArrayList<>();
+        Seq<D> mods = activeModifiers();
+        Seq<Ctx> items = shelf(t1);
+        Seq<Arrival> pending = new Seq<>();
         for (Ctx it : items) {
             D s = it.sim;
             double tmult = 1, ref = s.f("refPrice"), conv = Math.sqrt(it.listing[1]);
@@ -988,24 +988,24 @@ public final class Sim {
     }
 
     private static void question(Ctx it, double faqChance) {
-        List<String> faqs = it.sim.strs("faqs");
+        Seq<String> faqs = it.sim.strs("faqs");
         boolean faq = !faqs.isEmpty() && chance(faqChance);
         buyerSend(buyer(), faq ? pick(faqs) : phrase("PRESALE"), faq ? "product_question" : "presale", null, it.id, "sim", false);
     }
 
-    private static void purchase(Ctx it, List<Ctx> items) {
-        List<D> avail = it.models.stream().filter(m -> m.i("stock") > 0).toList();
+    private static void purchase(Ctx it, Seq<Ctx> items) {
+        Seq<D> avail = it.models.stream().filter(m -> m.i("stock") > 0).toList();
         if (avail.isEmpty()) return;
         D m = weighted(avail, x -> x.f("weight") == 0 ? 1 : x.f("weight"));
         int q = Math.min(weighted(1, 80, 2, 15, 3, 5), m.i("stock"));
-        List<D> lines = new ArrayList<>(List.of(D.of("model_id", m.get("model_id"), "quantity", q)));
+        Seq<D> lines = new Seq<>(Seq.of(D.of("model_id", m.get("model_id"), "quantity", q)));
         if (chance(0.08)) {
             Ctx other = pick(items);
             if (other.id != it.id) other.models.stream().filter(x -> x.i("stock") > 0).findFirst().ifPresent(x -> lines.add(D.of("model_id", x.get("model_id"), "quantity", 1)));
         }
-        String msg = chance(0.06) ? pick(List.of("Please pack nicely, it is a gift 🎁", "Tolong bungkus elok-elok ya", "Please send fast, thank you", "Leave at guard house")) : "";
-        List<Object> pay = text().l("PAYMENT_METHODS");
-        createOrder(buyer(), lines, Py.s(((List<?>) weighted(pay, p -> Py.num(((List<?>) p).get(1)))).get(0)), "sim", msg);
+        String msg = chance(0.06) ? pick(Seq.of("Please pack nicely, it is a gift 🎁", "Tolong bungkus elok-elok ya", "Please send fast, thank you", "Leave at guard house")) : "";
+        Seq<Object> pay = text().l("PAYMENT_METHODS");
+        createOrder(buyer(), lines, Py.s(((Seq<?>) weighted(pay, p -> Py.num(((Seq<?>) p).get(1)))).get(0)), "sim", msg);
         m.put("stock", Math.max(0, m.i("stock") - q));
     }
 
@@ -1015,13 +1015,13 @@ public final class Sim {
         long t = now(), epoch = Py.lng(getMeta("epoch", t));
         if (!shift.isEmpty() && (double) (t - epoch) / DAY >= shift.f("from")) issues.putAll(shift.d("issues"));
         for (D m : activeModifiers()) if (m.s("kind").equals("quality") && m.lng("item_id") == it.lng("item_id")) issues.putAll(m.d("issues"));
-        List<String> tags = new ArrayList<>();
+        Seq<String> tags = new Seq<>();
         for (String k : issues.keySet()) if (chance(issues.f(k))) tags.add(k);
         long from = o.b("pickup_time") ? o.lng("pickup_time") : o.b("ship_time") ? o.lng("ship_time") : o.lng("create_time");
         if ((!jo(o.get("sim")).s("plan", "normal").equals("normal") || t - from > 6 * DAY || o.b("late_flag")) && chance(0.55) && !tags.contains("delivery")) tags.add("delivery");
         setSim(sn, "issues", tags);
         D odds = D.of("packaging", 0.5, "quality", 0.42, "accuracy", 0.45, "sizing", 0.22);
-        List<String> returnable = tags.stream().filter(odds::containsKey).toList();
+        Seq<String> returnable = tags.stream().filter(odds::containsKey).toList();
         String will = returnable.stream().filter(k -> chance(odds.f(k))).findFirst().orElse(null);
         if (!returnable.isEmpty() && chance(0.45)) schedule(t + between(HOUR / 2, 20 * HOUR), "buyer_msg", sn, "intent", "complaint", "tag", will != null ? will : returnable.get(0));
         if (will != null) schedule(t + between(2 * HOUR, 2 * DAY), "return_request", sn, "tag", will);
@@ -1053,7 +1053,7 @@ public final class Sim {
         } else if (step < 4) {
             track(sn, route[step][0], route[step][1], route[step][2]);
             setSim(sn, "step", step + 1);
-            int extra = step == 1 && List.of("Sabah", "Sarawak").contains(rec.s("state")) ? 24 : 0;
+            int extra = step == 1 && Seq.of("Sabah", "Sarawak").contains(rec.s("state")) ? 24 : 0;
             schedule(now() + between((long) (gap[step + 1][0] + extra) * HOUR, (long) (gap[step + 1][1] + extra) * HOUR), "track", sn);
         } else {
             track(sn, "LOGISTICS_DELIVERY_DONE", "Parcel has been delivered. Received by " + rec.s("name", "recipient").split(" ")[0], city);
@@ -1074,7 +1074,7 @@ public final class Sim {
         } else if (intent.equals("complaint")) {
             D all = text().d("COMPLAINT");
             String item = String.join(" ", Py.first(Py.words(itemOr(lines(sn).get(0).lng("item_id")).s("item_name", "item")), 4));
-            buyerSend(o, fill(pick(all.strs(all.containsKey(tag) ? tag : "quality")), "sn", sn, "item", item), List.of("packaging", "quality").contains(tag) ? "return_refund" : "complaint");
+            buyerSend(o, fill(pick(all.strs(all.containsKey(tag) ? tag : "quality")), "sn", sn, "item", item), Seq.of("packaging", "quality").contains(tag) ? "return_refund" : "complaint");
         }
     }
 
@@ -1134,7 +1134,7 @@ public final class Sim {
                 D o = order(ref);
                 if (o == null || count("comments WHERE order_sn = ?", ref) > 0) return;
                 D ln = lines(ref).get(0);
-                List<String> tags = jo(o.get("sim")).strs("issues");
+                Seq<String> tags = jo(o.get("sim")).strs("issues");
                 int stars = reviewStars(tags);
                 createComment(ln, ref, o.lng("buyer_user_id"), o.s("buyer_username"), stars, reviewText(jo(itemOr(ln.lng("item_id")).get("sim")).s("key"), tags, stars), tags);
             }
@@ -1188,7 +1188,7 @@ public final class Sim {
 
     private static void processDue(long upTo) {
         while (true) {
-            List<D> rows = all("SELECT * FROM sched WHERE due <= ? ORDER BY due, id LIMIT 400", upTo);
+            Seq<D> rows = all("SELECT * FROM sched WHERE due <= ? ORDER BY due, id LIMIT 400", upTo);
             if (rows.isEmpty()) return;
             for (D r : rows) {
                 run("DELETE FROM sched WHERE id = ?", r.get("id"));
@@ -1219,7 +1219,7 @@ public final class Sim {
     }
 
     // ------------------------------------------------------------ scenarios (simulator controls)
-    private static final List<D> SCENARIOS = List.of(
+    private static final Seq<D> SCENARIOS = Seq.of(
             D.of("id", "flash_sale", "title", "Flash sale traffic spike", "description", "Shop-wide traffic ×3 for the next 6 simulated hours."),
             D.of("id", "courier_disruption", "title", "Courier disruption (J&T)", "description", "45% of new J&T pickups get stuck for days (next 2 days)."),
             D.of("id", "viral_product", "title", "Product goes viral", "description", "A TikTok video drives ×4 traffic to the phone case for 3 days."),
@@ -1229,7 +1229,7 @@ public final class Sim {
             D.of("id", "question_burst", "title", "Burst of buyer questions", "description", "Six product questions arrive at once."),
             D.of("id", "cancellation", "title", "Cancellation request", "description", "A buyer asks to cancel a ready-to-ship order."));
 
-    private static final List<D> PLANTED = List.of(D.of("key", "mug", "problem", "Ceramic mug arrives broken — packaging is too thin"), D.of("key", "tee", "problem", "Oversized tee runs one size small"),
+    private static final Seq<D> PLANTED = Seq.of(D.of("key", "mug", "problem", "Ceramic mug arrives broken — packaging is too thin"), D.of("key", "tee", "problem", "Oversized tee runs one size small"),
             D.of("key", "buds", "problem", "New earbuds batch is defective"), D.of("key", "cable", "problem", "USB-C cable is about to sell out"),
             D.of("key", "board", "problem", "Bamboo board losing traffic to a cheaper competitor"), D.of("key", "tumbler", "problem", "Tumbler price hike cut conversion ~50%"),
             D.of("key", "lamp", "problem", "LED lamp has a near-zero margin after fees"), D.of("key", "sheet", "problem", "Bedsheet listing is weak (one-word title, empty description)"),
@@ -1242,7 +1242,7 @@ public final class Sim {
     }
 
     private static void modify(String id, String label, long seconds, Object... kv) {
-        List<D> m = activeModifiers();
+        Seq<D> m = activeModifiers();
         m.add(D.of("id", id + "_" + now(), "label", label, "until", now() + seconds).set(kv));
         setMeta("modifiers", m);
     }
@@ -1305,7 +1305,7 @@ public final class Sim {
     static synchronized D state() {
         loadClock();
         D dis = disruption();
-        dis.values().removeIf(v -> Py.lng(v) <= w().clock);
+        for (String k : dis.keySet()) if (dis.lng(k) <= w().clock) dis.remove(k);
         long real = System.currentTimeMillis() / 1000;
         return D.of("now", w().clock, "now_text", stamp(w().clock, "EEE dd MMM yyyy, HH:mm"), "speed", w().speed, "paused", w().paused, "real_now", real, "behind_seconds", real - w().clock, "modifiers", activeModifiers(), "disruption", dis,
                 "scenarios", SCENARIOS, "planted", PLANTED);

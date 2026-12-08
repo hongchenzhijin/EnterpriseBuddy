@@ -1,11 +1,10 @@
 package com.enterprisebuddy.console;
 
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Py;
 import com.enterprisebuddy.util.Space;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
@@ -24,14 +23,14 @@ public final class Tasks {
         t.setDaemon(true);
         return t;
     });
-    private static final String FILE = "tasks.json";
+    private static final String FILE = "tasks.txt";
 
     private static final String[][] COMMON = {
             {"Daily sales & cash summary", "Give me today's short sales summary from my latest brief: revenue, best and worst seller, gross margin, and anything unusual.", "ai"},
             {"Low stock check", "Which ingredients and products are running low or below my low level? Use the inventory app data and the stock command. List what to reorder first.", "ai"},
-            {"Unanswered customer messages", "Read data/workspace/inbox.json. List customer messages that still need a reply (last message from the customer), oldest first, with a one-line suggested reply using menu prices only.", "ai"},
+            {"Unanswered customer messages", "Read data/workspace/inbox.txt. List customer messages that still need a reply (last message from the customer), oldest first, with a one-line suggested reply using menu prices only.", "ai"},
             {"Supplier price watch", "Run the prices command and tell me which of my ingredients got cheaper or dearer and what that means for my costs. One bullet per change.", "ai"},
-            {"Profit report", "Write my profit report from the latest brief and data/output/business_snapshot.json (period totals and per-product figures): revenue, cost of goods, gross profit and margin, top and bottom product by profit, and one action for next week. Do not add up sales rows yourself.", "ai"},
+            {"Profit report", "Write my profit report from the latest brief and data/output/business_snapshot.txt (period totals and per-product figures): revenue, cost of goods, gross profit and margin, top and bottom product by profit, and one action for next week. Do not add up sales rows yourself.", "ai"},
             {"Plan this week's social posts", "Suggest 3 social posts for this week (what to show, which day, which product) based on what is overstocked or selling slowly. Drafts only.", "ai"},
             {"Pay suppliers and bills", "Pay any approved purchase orders and unpaid expenses yourself (Enterprise Buddy never pays).", "manual"},
             {"Recount stock", "Count ingredients and products and update the counts in Automations → Ingredients.", "manual"}};
@@ -60,7 +59,7 @@ public final class Tasks {
     }
 
     /** The cards of a business; the student / small-business ones join once the owner has said which they are. */
-    public static List<D> tasks(String bid, String ownerType) {
+    public static Seq<D> tasks(String bid, String ownerType) {
         return edit(d -> {
             if (d.get(bid) == null) for (String[] t : COMMON) d.ll(bid).add(card(t[0], t[1], t[2]));
             if (!ownerType.isEmpty() && !d.dd("_typed").s(bid).equals(ownerType)) {
@@ -73,7 +72,7 @@ public final class Tasks {
 
     public static D upsert(String bid, D in) {
         return edit(d -> {
-            String mode = List.of("ai", "manual").contains(in.s("mode")) ? in.s("mode") : null;
+            String mode = Seq.of("ai", "manual").contains(in.s("mode")) ? in.s("mode") : null;
             D t = d.dds(bid).stream().filter(x -> x.s("id").equals(in.s("id"))).findFirst().orElse(null);
             if (t == null) {
                 t = card(cut(in.s("title", "New task"), 80), cut(in.s("prompt"), 1500), mode == null ? "ai" : mode);
@@ -83,7 +82,7 @@ public final class Tasks {
             if (in.get("title") != null) t.put("title", cut(in.s("title"), 80));
             if (in.get("prompt") != null) t.put("prompt", cut(in.s("prompt"), 1500));
             if (mode != null) t.put("mode", mode);
-            if (List.of("idle", "done").contains(in.s("status"))) {
+            if (Seq.of("idle", "done").contains(in.s("status"))) {
                 t.put("status", in.s("status"));
                 if (in.s("status").equals("done") && t.s("mode").equals("manual")) t.put("last_run", Py.iso());
             }
@@ -105,8 +104,8 @@ public final class Tasks {
     public record Result(boolean ok, String text) {}
 
     /** Queues the AI cards among ids; returns how many. */
-    public static int run(String bid, List<String> ids, Function<D, Result> runner) {
-        List<D> rows = load().ds(bid).stream().filter(t -> ids.contains(t.s("id")) && t.s("mode").equals("ai") && !List.of("running", "queued").contains(t.s("status"))).toList();
+    public static int run(String bid, Seq<String> ids, Function<D, Result> runner) {
+        Seq<D> rows = load().ds(bid).stream().filter(t -> ids.contains(t.s("id")) && t.s("mode").equals("ai") && !Seq.of("running", "queued").contains(t.s("status"))).toList();
         for (D t : rows) {
             String id = t.s("id");
             set(bid, id, "status", "queued", "result", "");
@@ -128,7 +127,7 @@ public final class Tasks {
     public static void recover() {
         edit(d -> {
             for (String k : d.keySet()) {
-                if (d.get(k) instanceof List) for (D t : d.ds(k)) if (List.of("running", "queued").contains(t.s("status"))) t.put("status", "idle");
+                if (d.get(k) instanceof Seq) for (D t : d.ds(k)) if (Seq.of("running", "queued").contains(t.s("status"))) t.put("status", "idle");
             }
             D daily = d.d("_daily");
             for (String b : daily.keySet()) if (daily.d(b).s("status").equals("running")) daily.d(b).put("status", "idle");
@@ -138,7 +137,7 @@ public final class Tasks {
 
     // ------------------------------------------------------------ daily list
     private static D blank() {
-        return D.of("date", null, "status", "idle", "items", new ArrayList<>());
+        return D.of("date", null, "status", "idle", "items", new Seq<>());
     }
 
     public static D daily(String bid) {
@@ -155,7 +154,7 @@ public final class Tasks {
     }
 
     /** Starts writing today's list in the background; runner gets the previous list. False when already running. */
-    public static boolean generateDaily(String bid, Function<D, List<D>> runner) {
+    public static boolean generateDaily(String bid, Function<D, Seq<D>> runner) {
         D cur;
         synchronized (Store.LOCK) {
             cur = daily(bid);
@@ -164,7 +163,7 @@ public final class Tasks {
         }
         POOL.execute(Space.carry(() -> {
             try {
-                List<D> rows = new ArrayList<>();
+                Seq<D> rows = new Seq<>();
                 for (D t : runner.apply(cur)) {
                     if (!t.b("title") || rows.size() >= 12) continue;
                     rows.add(D.of("id", "Y" + Py.hex(6), "title", cut(t.s("title"), 160), "detail", cut(t.s("detail"), 400), "routine", cut(t.s("routine"), 80),

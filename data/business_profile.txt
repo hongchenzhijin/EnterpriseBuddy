@@ -1,0 +1,12 @@
+business_name=Campus Crumb (synthetic - demo only)
+business_type=student-run campus snack and drink seller
+area=Campus, Malaysia
+delivery_area=Campus delivery area
+monthly_budget="1500.00"
+purchasing_budget="800.00"
+purchasing_budget_used="0.00"
+preferred_payment_type=bank transfer (simulated - no real payment is ever made)
+part_time_pay_range_myr=12.00-15.00 per hour (owner-set; confirm compliance before posting)
+preferred_suppliers=[]
+currency=MYR
+_note=Synthetic demo profile. It stores no account number, card number, e-wallet number, password, PIN or OTP. If any of those are offered they are refused and dropped - see app/enterprise_buddy_profile.py FORBIDDEN_FIELDS. NOTE: 'monthly_budget' is the whole operating envelope (rent, fuel, wages, supplies...). 'purchasing_budget' is the separate envelope Enterprise Buddy checks purchase orders against - it is NOT reduced by rent/fuel or other recorded expenses.

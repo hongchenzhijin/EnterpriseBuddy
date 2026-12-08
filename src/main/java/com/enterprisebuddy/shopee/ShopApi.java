@@ -1,14 +1,12 @@
 package com.enterprisebuddy.shopee;
 
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.shopee.Sim.ShopeeError;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Py;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.regex.Matcher;
 
 import static com.enterprisebuddy.shopee.Sim.DAY;
@@ -19,15 +17,15 @@ public final class ShopApi {
     private ShopApi() {}
 
     private static final String BY = "seller_centre";
-    private static final Map<String, List<String>> GROUPS = new LinkedHashMap<>();
+    private static final Dict<String, Seq<String>> GROUPS = new Dict<>();
 
     static {
-        GROUPS.put("unpaid", List.of("UNPAID"));
-        GROUPS.put("to_ship", List.of("READY_TO_SHIP", "IN_CANCEL"));
-        GROUPS.put("shipping", List.of("PROCESSED", "SHIPPED"));
-        GROUPS.put("completed", List.of("TO_CONFIRM_RECEIVE", "COMPLETED"));
-        GROUPS.put("cancelled", List.of("CANCELLED"));
-        GROUPS.put("return", List.of("TO_RETURN"));
+        GROUPS.put("unpaid", Seq.of("UNPAID"));
+        GROUPS.put("to_ship", Seq.of("READY_TO_SHIP", "IN_CANCEL"));
+        GROUPS.put("shipping", Seq.of("PROCESSED", "SHIPPED"));
+        GROUPS.put("completed", Seq.of("TO_CONFIRM_RECEIVE", "COMPLETED"));
+        GROUPS.put("cancelled", Seq.of("CANCELLED"));
+        GROUPS.put("return", Seq.of("TO_RETURN"));
     }
 
     private static ShopeeError err(String code, String message) {
@@ -47,11 +45,11 @@ public final class ShopApi {
 
     private static D card(D it) {
         long id = it.lng("item_id");
-        List<D> models = Sim.models(id);
+        Seq<D> models = Sim.models(id);
         D rt = Sim.itemRating(id);
         return D.of("item_id", id, "name", it.s("item_name"), "emoji", it.get("emoji"), "color", it.get("color"), "status", it.s("item_status"), "brand", it.get("brand"),
                 "price_min", models.stream().mapToDouble(m -> m.f("price")).min().orElse(0), "price_max", models.stream().mapToDouble(m -> m.f("price")).max().orElse(0),
-                "original_max", models.stream().mapToDouble(m -> m.f("original_price")).max().orElse(0), "stock", models.stream().mapToLong(m -> m.lng("stock")).sum(),
+                "original_max", models.stream().mapToDouble(m -> m.f("original_price")).max().orElse(0), "stock", models.stream().sumLong(m -> m.lng("stock")),
                 "sold", it.lng("base_sold") + Sim.get("SELECT SUM(units) s FROM item_daily_stats WHERE item_id = ?", id).lng("s"), "rating", rt.get("rating_star"), "rating_count", rt.get("rating_count"),
                 "boosted", it.lng("boost_until") > Sim.now(), "category_id", it.get("category_id"));
     }
@@ -60,7 +58,7 @@ public final class ShopApi {
         String sn = o.s("order_sn");
         D out = only(o, "order_sn", "buyer_user_id", "buyer_username", "order_status", "create_time", "update_time", "pay_time", "ship_by_date", "payment_method", "total_amount", "subtotal", "buyer_shipping_fee",
                 "shipping_carrier", "tracking_number", "logistics_status", "message_to_seller", "buyer_cancel_reason", "cancel_reason", "late_flag");
-        List<D> items = new ArrayList<>();
+        Seq<D> items = new Seq<>();
         for (D l : Sim.lines(sn)) {
             D it = Sim.item(l.lng("item_id"));
             items.add(D.of("item_id", l.get("item_id"), "model_id", l.get("model_id"), "name", l.s("item_name"), "model", l.s("model_name"), "qty", l.get("quantity"), "price", l.get("discounted_price"),
@@ -80,7 +78,7 @@ public final class ShopApi {
     }
 
     private static D chatView(D c, boolean full) {
-        List<D> msgs = Sim.all("SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_timestamp, message_id", c.get("conversation_id"));
+        Seq<D> msgs = Sim.all("SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_timestamp, message_id", c.get("conversation_id"));
         D last = new D();
         for (D m : msgs) {
             m.put("content", Sim.jo(m.get("content")));
@@ -91,7 +89,7 @@ public final class ShopApi {
         return full ? out.set("messages", Py.last(msgs, 80)) : out;
     }
 
-    private static String in(List<String> states) {
+    private static String in(Seq<String> states) {
         return "order_status IN (" + String.join(",", states.stream().map(s -> "?").toList()) + ")";
     }
 
@@ -147,18 +145,18 @@ public final class ShopApi {
             }
             case "/seller/orders": {
                 String s = GROUPS.containsKey(qs.s("status")) ? qs.s("status") : "to_ship";
-                List<String> g = GROUPS.get(s);
+                Seq<String> g = GROUPS.get(s);
                 return D.of("orders", Sim.all("SELECT * FROM orders WHERE " + in(g) + " ORDER BY " + (s.equals("to_ship") ? "ship_by_date ASC" : "update_time DESC") + " LIMIT 120", g.toArray()).stream()
                         .map(o -> orderView(o, false)).toList());
             }
             case "/seller/ship-all": {
                 if (!post) break;
-                List<D> rows = Sim.all("SELECT order_sn FROM orders WHERE order_status = 'READY_TO_SHIP' ORDER BY ship_by_date LIMIT ?", body.b("limit") ? body.i("limit") : 50);
+                Seq<D> rows = Sim.all("SELECT order_sn FROM orders WHERE order_status = 'READY_TO_SHIP' ORDER BY ship_by_date LIMIT ?", body.b("limit") ? body.i("limit") : 50);
                 for (D r : rows) Sim.ship(r.s("order_sn"), BY, "pickup");
                 return D.of("shipped", rows.size());
             }
             case "/seller/products": {
-                List<D> out = new ArrayList<>();
+                Seq<D> out = new Seq<>();
                 for (D it : Sim.all("SELECT * FROM items WHERE item_status != 'DELETED' ORDER BY item_id")) {
                     D s = Sim.get("SELECT SUM(views) v, SUM(orders) o, SUM(units) u, SUM(sales) s FROM item_daily_stats WHERE item_id = ? AND date > ?", it.get("item_id"), Sim.dateKey(now - 7L * DAY));
                     out.add(card(it).set("models", Sim.models(it.lng("item_id")).stream().map(x -> only(x, "model_id", "model_name", "model_sku", "price", "original_price", "stock")).toList(), "views7", s.lng("v"),
@@ -179,7 +177,7 @@ public final class ShopApi {
         if ((m = Sim.path("/store/item/(\\d+)", p)) != null) {
             D it = some(Sim.item(Long.parseLong(m.group(1))), "item");
             Object id = it.get("item_id"), tiers = Sim.parse(it.get("tier_variation"));
-            return card(it).set("description", it.get("description"), "attributes", Sim.jo(it.get("attributes")), "tiers", tiers == null ? List.of() : tiers,
+            return card(it).set("description", it.get("description"), "attributes", Sim.jo(it.get("attributes")), "tiers", tiers == null ? Seq.of() : tiers,
                     "models", Sim.models(it.lng("item_id")).stream().map(x -> only(x, "model_id", "model_name", "price", "original_price", "stock")).toList(),
                     "rating_by_star", Sim.itemRating(it.lng("item_id")).get("rating_count_by_star"),
                     "reviews", Sim.all("SELECT comment_id, buyer_username, rating_star, comment, create_time, reply, model_id FROM comments WHERE item_id = ? ORDER BY create_time DESC LIMIT 30", id));
@@ -200,7 +198,7 @@ public final class ShopApi {
             if (body.b("prices")) Sim.updatePrice(id, perModel(body.d("prices"), "original_price"), BY);
             if (body.b("stock")) Sim.updateStock(id, perModel(body.d("stock"), "stock"), BY);
             D f = only(body, "item_name", "description", "item_status");
-            f.values().removeIf(v -> v == null);
+            for (String k : f.keySet()) if (f.get(k) == null) f.remove(k);
             if (!f.isEmpty()) Sim.updateItem(id, f, BY);
             if (body.b("boost")) Sim.boost(id, BY);
             return card(some(Sim.item(id), "item"));
@@ -224,8 +222,8 @@ public final class ShopApi {
         throw err("error_not_found", "unknown Shopee route " + p);
     }
 
-    private static List<D> perModel(D values, String key) {
-        List<D> out = new ArrayList<>();
+    private static Seq<D> perModel(D values, String key) {
+        Seq<D> out = new Seq<>();
         for (String k : values.keySet()) out.add(D.of("model_id", Long.parseLong(k), key, Py.flt(values.get(k))));
         return out;
     }
@@ -241,7 +239,7 @@ public final class ShopApi {
             case "review" -> {
                 if (Sim.count("comments WHERE order_sn = ?", sn) > 0) throw err("error_already_reviewed", "you already reviewed this order");
                 if (!GROUPS.get("completed").contains(st)) throw err("error_order_status", "you can review after delivery");
-                Sim.createComment(Sim.lines(sn).get(0), sn, DEMO_BUYER, "demo_buyer", Math.max(1, Math.min(5, body.i("rating", 5))), Py.cut(body.s("comment"), 500), List.of());
+                Sim.createComment(Sim.lines(sn).get(0), sn, DEMO_BUYER, "demo_buyer", Math.max(1, Math.min(5, body.i("rating", 5))), Py.cut(body.s("comment"), 500), Seq.of());
             }
             case "return" -> {
                 if (!Sim.requestReturn(sn, body.s("tag", "quality"), body.s("text"))) throw err("error_order_status", "this order cannot be returned now");

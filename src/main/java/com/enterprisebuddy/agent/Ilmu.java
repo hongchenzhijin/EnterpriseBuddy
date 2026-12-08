@@ -1,5 +1,7 @@
 package com.enterprisebuddy.agent;
 
+import com.enterprisebuddy.arrays.Seq;
+import com.enterprisebuddy.arrays.SortedDict;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Env;
 import com.enterprisebuddy.util.Json;
@@ -15,9 +17,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -113,15 +112,15 @@ public final class Ilmu {
         }
     }
 
-    public record Answer(String text, List<D> toolCalls, String finish) {}
+    public record Answer(String text, Seq<D> toolCalls, String finish) {}
 
     /** One model answer. Temporary failures are retried; nothing is shown to the owner until an answer is complete. */
-    public static Answer chat(String model, List<D> messages, List<D> tools, Job job) {
+    public static Answer chat(String model, Seq<D> messages, Seq<D> tools, Job job) {
         return chat(model, messages, tools, false, job);
     }
 
     /** With jsonOnly the API itself makes sure the answer is one JSON object. */
-    static Answer chat(String model, List<D> messages, List<D> tools, boolean jsonOnly, Job job) {
+    static Answer chat(String model, Seq<D> messages, Seq<D> tools, boolean jsonOnly, Job job) {
         if (!ready()) throw new IlmuError(NOT_READY, false, 0);
         D body = D.of("model", model, "messages", messages, "stream", true);
         if (model.contains("glm")) body.set("reasoning_effort", EFFORT, "max_tokens", MAX_TOKENS);
@@ -183,8 +182,8 @@ public final class Ilmu {
 
     private static Answer read(BufferedReader in) throws IOException {
         StringBuilder text = new StringBuilder();
-        TreeMap<Integer, D> calls = new TreeMap<>();
-        TreeMap<Integer, StringBuilder> args = new TreeMap<>();
+        SortedDict<Integer, D> calls = new SortedDict<>();
+        SortedDict<Integer, StringBuilder> args = new SortedDict<>();
         String finish = "";
         boolean done = false;
         for (String line; !done && (line = in.readLine()) != null; ) {
@@ -220,7 +219,7 @@ public final class Ilmu {
             c.d("function").put("arguments", a.toString());
             if (!c.b("id")) c.put("id", "call_" + Py.hex(8));
         });
-        return new Answer(text.toString(), new ArrayList<>(calls.values()), finish);
+        return new Answer(text.toString(), new Seq<>(calls.values()), finish);
     }
 
     private static String detail(String body) {

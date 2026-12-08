@@ -1,0 +1,86 @@
+CANCELLATION[]|=Hi, I want to cancel my order {sn}, ordered wrong variation.
+CANCELLATION[]|=Can cancel order {sn}? Changed my mind sorry.
+CANCELLATION[]|=Please cancel {sn}, I accidentally ordered twice.
+CANCEL_REASONS[]|=Need to change delivery address
+CANCEL_REASONS[]|=Need to modify order
+CANCEL_REASONS[]|=Found cheaper elsewhere
+CANCEL_REASONS[]|=Change of mind
+CANCEL_REASONS[]|=Others / Change my mind
+COMPLAINT|packaging[0]=I just received order {sn}, the {item} is BROKEN. Packaging so thin. I want a refund.|packaging[1]=Item arrived damaged!! Order {sn}. How to settle this?|packaging[2]=Barang sampai pecah, order {sn}. Saya nak refund.|quality[0]=The {item} I bought (order {sn}) already cannot work after a few days. Very disappointed.|quality[1]=Order {sn}: left earbud cannot charge. Can replace or refund?|quality[2]=Product defective, order {sn}. Need replacement please.|sizing[0]=Size too small, order {sn}. Can exchange to bigger size?|sizing[1]=The shirt doesn’t fit, size chart wrong. Order {sn}. Can return?|accuracy[0]=I received wrong item/colour for order {sn}. Please check.|accuracy[1]=Order {sn} different from the picture.|delivery[0]=Delivery so slow for order {sn}, very disappointed.
+FOLLOWUP[]|=Hello?? anyone there?
+FOLLOWUP[]|=Seller please reply
+FOLLOWUP[]|=?
+FOLLOWUP[]|=Hello, still waiting for your reply.
+FOLLOWUP[]|=Helo seller, tolong reply 🙏
+ISSUE_GENERIC|quality[0]=Quality not good, spoiled after few days use.|quality[1]=Barang cepat rosak. Kecewa.|quality[2]=Not durable, broke after one week.|packaging[0]=Packaging very thin, item damaged when received.|packaging[1]=Box crushed, item dented. Please improve packing.|sizing[0]=Size not accurate, too small.|sizing[1]=Ukuran tak sama dengan size chart.|delivery[0]=Delivery very slow, waited more than one week.|delivery[1]=Parcel stuck for many days, lambat sangat.|delivery[2]=Courier late, took 9 days to arrive.|accuracy[0]=Item different from picture.|accuracy[1]=Colour not same as photo, quite disappointed.|value[0]=Too expensive for this quality.|value[1]=Not worth the price, can get cheaper elsewhere.|service[0]=Seller slow to reply my chat.|service[1]=Asked seller many times, no response.
+ISSUE_ITEM|mug.packaging[0]=Mug arrived cracked 😭 Packaging only one thin layer of bubble wrap.|mug.packaging[1]=Received broken, handle came off. Please pack fragile items properly!|mug.packaging[2]=Cawan pecah bila sampai. Packing terlalu nipis untuk barang kaca.|mug.packaging[3]=Mug chipped at the rim, box was not padded at all.|mug.packaging[4]=Second time order, again arrived with crack. Packaging must improve.|mug.quality[0]=Glaze has small black dots, finishing not neat.|tee.sizing[0]=Size runs small! I usually wear M but L also tight. Not oversized at all.|tee.sizing[1]=Ordered XL but fits like L. Please update size chart.|tee.sizing[2]=Kecik sangat, tak oversized langsung. Kena ambil 1 size up.|tee.sizing[3]=Length ok but chest very tight. Size chart not accurate.|tee.sizing[4]=Not the oversized fit as advertised, more like regular fit and small.|tee.quality[0]=Shrink a lot after first wash.|buds.quality[0]=Left earbud stopped working after 4 days. Cannot charge anymore.|buds.quality[1]=Battery drains super fast, only 1 hour then die. Not 6 hours.|buds.quality[2]=Left side no sound already after one week. Very disappointed.|buds.quality[3]=Connection keep disconnecting, left earbud not charging in case.|buds.quality[4]=Earbud kiri rosak lepas seminggu. Battery pun cepat habis.|buds.quality[5]=Previously bought this model and it was good, but this new batch quality very bad.|cable.quality[0]=Cable stopped fast charging after 2 weeks.|board.quality[0]=Board cracked after washing.|board.value[0]=Can find cheaper set elsewhere now.|tumbler.value[0]=Price increased so much compared to last time I bought. Not worth RM49.|tumbler.quality[0]=Lid leaks a little.|lamp.quality[0]=Battery cannot last long as advertised.|case.accuracy[0]=Received wrong model, I ordered iPhone 15 Pro but got iPhone 15.|sheet.accuracy[0]=Colour more dark grey than picture. Material is polyester not cotton.|sheet.quality[0]=Fabric thin and pilling after wash.
+ITEM_PRAISE|mug[0]=Mug very pretty, matte finish really nice. Coffee stays warm long.|mug[1]=Cawan cantik sangat, warna sage green lawa!|tee[0]=Fabric thick and soft, not see through. Nice oversized cut.|tee[1]=Baju tebal, selesa pakai. Warna beige cantik.|buds[0]=Sound quality good for the price, bass ok. Connect to iPhone easily.|buds[1]=Earbuds ok, battery tahan lama.|cable[0]=Charging very fast with my iPhone 15. Cable feels durable.|cable[1]=Braided cable quality good, charge laju.|board[0]=Bamboo boards solid and thick. Good set.|tumbler[0]=Ice still not melted after 1 day! Very good tumbler.|tumbler[1]=Tumbler cantik, ais tahan lama.|lamp[0]=Lamp brightness adjustable, battery lasts long. Great for studying.|lamp[1]=Lampu terang, mata tak sakit.|case[0]=Case fits perfectly, buttons clicky, very clear. Corners strong.|case[1]=Case jernih, tak kuning. Fit iPhone 15 Pro perfect.|sheet[0]=Bedsheet soft, ok for the price.|diffuser[0]=Diffuser very quiet, nice wood design. Room smells great.|yoga[0]=Mat grip good, no smell. Thickness comfortable.|backpack[0]=Bag can fit my 15.6" laptop with space left. Many compartments.|sunscreen[0]=No white cast, light texture. Good for oily skin!|clips[0]=Clips strong hold, colours very nice.|notebook[0]=Paper thick, my pens no bleed. Love the kraft cover.|bottle[0]=My son loves the dino design. No leaking.|socks[0]=Socks comfortable, good thickness.|umbrella[0]=Auto open close works smoothly. Strong umbrella.|towel[0]=Towels very absorbent, good for kitchen.|fan[0]=Fan small but strong wind. Battery ok.|tripod[0]=Tripod stable, remote works far. Good for TikTok live.|deskmat[0]=Desk mat big, stitching neat. Looks clean on my setup.
+ORDER_STATUS[]|=Hi seller, when will you ship my order {sn}?
+ORDER_STATUS[]|=Hello, my order {sn} still not shipped yet. Bila nak pos?
+ORDER_STATUS[]|=Dah 2 hari order {sn} belum ship lagi, boleh check?
+ORDER_STATUS[]|=Can you ship my order {sn} faster? I need it by weekend.
+POSITIVE[]|=Item received in good condition. Fast delivery, seller responsive. Recommended!
+POSITIVE[]|=Barang sampai cepat, packing kemas. Quality pun ok. Terima kasih seller!
+POSITIVE[]|=Very good quality for this price. Will repeat order 👍
+POSITIVE[]|=Same as picture, nice. Delivery took 2 days only.
+POSITIVE[]|=Good seller, item well packed. 5 stars!
+POSITIVE[]|=Puas hati, berbaloi beli. Recommended seller 😊
+POSITIVE[]|=Quality is better than expected, worth it.
+POSITIVE[]|=Received already, everything ok. Thank you!
+POSITIVE[]|=Second time buying, still good quality. Fast shipping too.
+POSITIVE[]|=Love it! Exactly as described.
+POSITIVE[]|=Murah dan bagus. Will buy again.
+POSITIVE[]|=Nice product, my wife very happy.
+PRESALE[]|=Hi, still have stock?
+PRESALE[]|=Can ship today if I order now?
+PRESALE[]|=Buy 3 got discount or not?
+PRESALE[]|=Hi seller, any voucher available?
+PRESALE[]|=Can COD to Kuching?
+PRESALE[]|=Hello, is this original?
+PRESALE[]|=Ada stok lagi tak?
+RETURN_REASONS|packaging.reason=DAMAGED|packaging.text=Item arrived damaged / broken|quality.reason=NOT_FUNCTIONAL|quality.text=Item is defective / not working|sizing.reason=DIFFERENT_DESCRIPTION|sizing.text=Size does not match description|accuracy.reason=WRONG_ITEM|accuracy.text=Received wrong item / variation
+SHIPPING_DELAY[]|=My parcel {sn} tracking not moving for {days} days already. Please check with courier.
+SHIPPING_DELAY[]|=Hi, order {sn} stuck at {hub} since {days} days ago. What happened?
+SHIPPING_DELAY[]|=Parcel saya {sn} tak bergerak dah {days} hari. Tolong check.
+SHIPPING_DELAY[]|=Still haven’t received my order {sn}. Tracking no update. Is it lost?
+SHORT_POS[]|=
+SHORT_POS[]|=
+SHORT_POS[]|=Good
+SHORT_POS[]|=Ok
+SHORT_POS[]|=Nice
+SHORT_POS[]|=Bagus
+SHORT_POS[]|=Good quality
+SHORT_POS[]|=Fast delivery
+SHORT_POS[]|=Recommended
+STAFF_REPLY|product_question[0]=Hi dear, yes it is suitable 😊 You may refer to the description for full specs. Thank you!|product_question[1]=Hi! Yes can, please check the size/spec chart in the description ya.|presale[0]=Hi, yes ready stock! Order before 3pm we ship same day 😊|presale[1]=Hi dear, currently no extra voucher, but free shipping above RM30!|order_status[0]=Hi, sorry for the wait! Your order will be shipped out today 🙏|order_status[1]=Hi dear, we will arrange shipment within today, thank you for your patience.|shipping_delay[0]=Hi, sorry about that. We have raised a ticket with the courier, please allow 1-2 more days 🙏|complaint[0]=So sorry for the bad experience! Please submit a return/refund request with photos and we will help you.|return_refund[0]=Very sorry about this! Please submit a return/refund request in the app with photos, we will approve it.|cancellation[0]=Hi, noted. Please submit the cancellation request in the app and we will approve it.|followup[0]=Hi, sorry for the late reply! How can we help? 😊|other[0]=Hi, thank you for your message! How can we help you? 😊
+THANKS[]|=Ok thanks!
+THANKS[]|=Noted, thank you 🙏
+THANKS[]|=Alright, thanks seller.
+THANKS[]|=Ok terima kasih
+CARRIERS[]|name=SPX Express|prefix=SPXMY|w=50|stuck=0.012|failed=0.02|lost=0.002|cost[0]=4.9|cost[1]=8.9
+CARRIERS[]|name=J&T Express|prefix=JNTMY|w=22|stuck=0.03|failed=0.025|lost=0.004|cost[0]=5.2|cost[1]=9.5
+CARRIERS[]|name=Ninja Van|prefix=NVMY|w=13|stuck=0.018|failed=0.03|lost=0.003|cost[0]=5|cost[1]=9.2
+CARRIERS[]|name=Pos Laju|prefix=ER|w=10|stuck=0.025|failed=0.025|lost=0.003|cost[0]=5.5|cost[1]=9
+CARRIERS[]|name=Flash Express|prefix=FLMY|w=5|stuck=0.02|failed=0.03|lost=0.003|cost[0]=4.8|cost[1]=9
+CITIES[]|city=Kuala Lumpur|state=Kuala Lumpur|zip="50450"|group=west|hub=KL Central Hub|w=14
+CITIES[]|city=Petaling Jaya|state=Selangor|zip="47301"|group=west|hub=Petaling Jaya DC|w=12
+CITIES[]|city=Shah Alam|state=Selangor|zip="40150"|group=west|hub=Shah Alam Sorting Centre|w=10
+CITIES[]|city=Subang Jaya|state=Selangor|zip="47500"|group=west|hub=Petaling Jaya DC|w=8
+CITIES[]|city=Cheras|state=Selangor|zip="43200"|group=west|hub=KL Central Hub|w=6
+CITIES[]|city=Johor Bahru|state=Johor|zip="80100"|group=west|hub=Johor Bahru Hub|w=9
+CITIES[]|city=George Town|state=Penang|zip="10200"|group=west|hub=Penang Prai Hub|w=7
+CITIES[]|city=Ipoh|state=Perak|zip="30450"|group=west|hub=Ipoh Hub|w=5
+CITIES[]|city=Melaka|state=Melaka|zip="75000"|group=west|hub=Melaka Hub|w=4
+CITIES[]|city=Seremban|state=Negeri Sembilan|zip="70000"|group=west|hub=Seremban Hub|w=4
+CITIES[]|city=Kuantan|state=Pahang|zip="25000"|group=west|hub=Kuantan Hub|w=3
+CITIES[]|city=Alor Setar|state=Kedah|zip="05000"|group=west|hub=Alor Setar Hub|w=3
+CITIES[]|city=Kota Bharu|state=Kelantan|zip="15000"|group=west|hub=Kota Bharu Hub|w=3
+CITIES[]|city=Kota Kinabalu|state=Sabah|zip="88000"|group=east|hub=Kota Kinabalu Gateway|w=4
+CITIES[]|city=Kuching|state=Sarawak|zip="93000"|group=east|hub=Kuching Gateway|w=4
+CITIES[]|city=Miri|state=Sarawak|zip="98000"|group=east|hub=Miri Hub|w=2
+ORIGIN_HUB=Shah Alam Sorting Centre
+PAYMENT_METHODS[]|[0]=ShopeePay|[1]=35
+PAYMENT_METHODS[]|[0]=Online Banking|[1]=25
+PAYMENT_METHODS[]|[0]=Credit/Debit Card|[1]=15
+PAYMENT_METHODS[]|[0]=Cash on Delivery|[1]=18
+PAYMENT_METHODS[]|[0]=SPayLater|[1]=7

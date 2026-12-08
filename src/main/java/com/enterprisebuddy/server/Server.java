@@ -4,6 +4,9 @@ import com.enterprisebuddy.agent.Assistant;
 import com.enterprisebuddy.agent.Ilmu;
 import com.enterprisebuddy.agent.Run;
 import com.enterprisebuddy.agent.Runs;
+import com.enterprisebuddy.arrays.Bag;
+import com.enterprisebuddy.arrays.SafeBag;
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.console.Automations;
 import com.enterprisebuddy.console.Inbox;
 import com.enterprisebuddy.console.Workspace;
@@ -13,8 +16,10 @@ import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
 import com.enterprisebuddy.util.Env;
 import com.enterprisebuddy.util.Json;
+import com.enterprisebuddy.util.Lines;
 import com.enterprisebuddy.util.Py;
 import com.enterprisebuddy.util.Space;
+
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
@@ -24,16 +29,13 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 
 /** The web server: the console and demo pages, the /api routes, live run updates and the background jobs. */
 public final class Server {
     private Server() {}
 
-    /** One live-update connection lasts at most this long, because Firebase Hosting cuts requests after 60 s. The page reconnects by itself. */
+    /** One live-update connection lasts at most this long. The page reconnects by itself. */
     private static final int STREAM_S = Math.max(5, Math.min(Env.num("ENTERPRISE_BUDDY_STREAM_SECONDS", 40), 55));
     /** The app icon, also shown on the login page, so it is served without signing in. */
     private static final D ICONS = D.of("/icon.png", "icon.png", "/icon-small.png", "icon-small.png", "/favicon.ico", "icon-small.png");
@@ -64,7 +66,7 @@ public final class Server {
         t.start();
     }
 
-    private static final Set<String> WORKING = ConcurrentHashMap.newKeySet();
+    private static final Bag<String> WORKING = new SafeBag<>();
 
     /** A job for each person using the app (see Spaces.active). One person's slow job does not hold up the others. */
     private static void each(String name, double firstS, double everyS, int minutes, Runnable job) {
@@ -82,21 +84,16 @@ public final class Server {
         }));
     }
 
-    /** Prepares the accounts and starts everything that runs without a request. dataDir: the mounted bucket, or "". */
-    public static void boot(boolean cloud, String dataDir) throws IOException {
-        Path keep = !dataDir.isEmpty() ? Path.of(dataDir) : cloud ? null : Disk.ROOT.resolve(".accounts");
+    /** Loads the accounts and starts everything that runs without a request. */
+    public static void boot(Path keep) throws IOException {
         Space.requireUser();
-        Spaces.init(keep, !dataDir.isEmpty());
-        if (keep != null) Login.keepKey(keep);
+        Spaces.init(keep);
+        Login.keepKey(keep);
+        Login.load(keep.resolve("users.txt"));
         Thread open = new Thread(Spaces::openRecent, "open-accounts");
         open.setDaemon(true);
         open.start();
         every("old-guests", 60, 60, Spaces::dropOldGuests);
-        if (!dataDir.isEmpty()) {
-            every("save", 3, 3, () -> Spaces.save(false));
-            every("save-database", 300, 300, () -> Spaces.save(true));
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> Spaces.save(true)));
-        }
         each("shopee-sim", 2, 2, 5, Sim::tick);
         each("automation", 30, 30, 0, () -> {
             Automations.check(null);
@@ -124,10 +121,13 @@ public final class Server {
                 else if (!method.equals("GET") && !method.equals("POST")) json(x, 405, D.of("error", "method not allowed"));
                 else if (method.equals("POST") && !sameSite(x)) json(x, 403, D.of("error", "This request came from another website."));
                 else {
-                    String who = Login.who(x.getRequestHeaders().getOrDefault("Cookie", List.of()));
+                    Iterable<String> cookies = x.getRequestHeaders().get("Cookie");
+                    String who = cookies == null ? null : Login.who(cookies);
                     Space user = who == null ? null : Spaces.find(who);
                     if (!login(x, method, path, user)) inside(user, method.equals("GET") ? () -> get(x, path) : () -> post(x, path));
                 }
+            } catch (AccountException e) {
+                json(x, e.status(), D.of("error", Py.msg(e)));
             } catch (IllegalArgumentException e) {
                 json(x, 400, D.of("error", Py.msg(e)));
             } catch (IllegalStateException e) {
@@ -223,7 +223,7 @@ public final class Server {
 
     /** The console page starts with who is signed in. */
     private static byte[] console() {
-        D me = Views.pick(Spaces.me(), "name", "email", "guest", "tour_done");
+        D me = Views.pick(Spaces.me(), "name", "user_id", "guest", "tour_done");
         return Disk.text(Disk.path("web/console/index.html")).replace("\"__ME__\"", Json.dumps(me).replace("<", "\\u003c")).getBytes(StandardCharsets.UTF_8);
     }
 
@@ -235,8 +235,8 @@ public final class Server {
 
     /** Output files, sample data, guides and the demo shop page; nothing else on the disk. */
     private static void file(HttpExchange x, String rel) throws IOException {
-        for (String dir : List.of("data/output", "data/sample", "data/guides", "demo")) {
-            if (!rel.startsWith(dir + "/") || rel.contains("\\") || List.of(rel.split("/")).contains("..")) continue;
+        for (String dir : Seq.of("data/output", "data/sample", "data/guides", "demo")) {
+            if (!rel.startsWith(dir + "/") || rel.contains("\\") || Seq.of(rel.split("/")).contains("..")) continue;
             Path p = Disk.path(rel);
             if (!Files.isRegularFile(p) || !p.toRealPath().startsWith(Disk.path(dir).toRealPath())) continue;
             String ext = rel.substring(rel.lastIndexOf('.') + 1).toLowerCase(), type = switch (ext) {
@@ -251,7 +251,8 @@ public final class Server {
                 default -> "text/plain; charset=utf-8";
             };
             if (ext.equals("svg")) x.getResponseHeaders().set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
-            bytes(x, 200, type, Files.readAllBytes(p));
+            if (ext.equals("txt") && "json".equals(x.getRequestURI().getQuery())) json(x, 200, Lines.read(Disk.text(p)));  // the pages read records as JSON
+            else bytes(x, 200, type, Files.readAllBytes(p));
             return;
         }
         json(x, 404, D.of("error", "not found"));
@@ -269,7 +270,7 @@ public final class Server {
         long end = System.currentTimeMillis() + STREAM_S * 1000L;
         for (int tick = 0; System.currentTimeMillis() < end; tick++) {
             boolean over = !run.live();  // read before the events, so the last ones are never missed
-            List<D> events = run.events();
+            Seq<D> events = run.events();
             StringBuilder b = new StringBuilder();
             for (; i < events.size(); i++) b.append("id: ").append(i).append("\ndata: ").append(Json.dumps(events.get(i))).append("\n\n");
             if (over) b.append("event: end\ndata: {}\n\n");
@@ -315,20 +316,19 @@ public final class Server {
     }
 
     /** Signing in and out, and sending everybody else to the login page. False when a signed-in user asked for something else. */
-    private static boolean login(HttpExchange x, String method, String path, Space user) throws IOException {
-        boolean post = method.equals("POST"), https = "https".equals(x.getRequestHeaders().getFirst("X-Forwarded-Proto"));
+    private static boolean login(HttpExchange x, String method, String path, Space user) throws IOException, AccountException {
+        boolean post = method.equals("POST");
         if (path.equals("/login") || path.equals("/login/")) {
             if (user != null) redirect(x, "/");
             else bytes(x, 200, "text/html; charset=utf-8", Disk.bytes(Disk.path("web/console/login.html")));
-        } else if (path.equals("/api/login") && !post) json(x, 200, Login.config());
-        else if (post && List.of("/api/login", "/api/login/guest", "/api/logout").contains(path)) {
+        } else if (post && Seq.of("/api/signup", "/api/login", "/api/login/guest", "/api/logout").contains(path)) {
             Space now = switch (path) {
-                case "/api/login" -> Login.google(Json.obj(new String(x.getRequestBody().readNBytes(20_000), StandardCharsets.UTF_8)).s("token"));
+                case "/api/signup", "/api/login" -> Login.enter(path.equals("/api/signup"), Json.obj(new String(x.getRequestBody().readNBytes(20_000), StandardCharsets.UTF_8)));
                 case "/api/login/guest" -> Spaces.guest();
                 default -> null;
             };
             if (user != null && user != now) Spaces.close(user);
-            x.getResponseHeaders().set("Set-Cookie", Login.cookie(now, https));
+            x.getResponseHeaders().set("Set-Cookie", Login.cookie(now));
             json(x, 200, D.of("ok", true));
         } else if (user == null) {
             if (path.startsWith("/api/") || path.startsWith("/files/")) json(x, 401, D.of("error", "Please sign in again."));

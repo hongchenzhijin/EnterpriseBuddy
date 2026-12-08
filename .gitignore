@@ -1,15 +1,14 @@
 target/
 .env
-.firebase/
-# signed-in accounts on this computer
 .accounts/
 *.log
 # created while the app runs
 data/workspace/
 data/shopee/shopee.db*
-data/shopee/agent.json
+data/shopee/agent.txt
 data/output/console_runs/
-data/output/console_audit.jsonl
+data/output/console_audit.txt
 data/output/plans/
 data/output/media/
 data/output/scraped/
+dist/

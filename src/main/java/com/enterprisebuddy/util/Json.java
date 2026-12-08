@@ -1,10 +1,9 @@
 package com.enterprisebuddy.util;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.Seq;
 
-/** Small JSON reader/writer. Objects become {@link D}, arrays ArrayList, whole numbers Long, decimals Double. */
+/** Small JSON reader/writer. Objects become {@link D}, arrays {@link Seq}, whole numbers Long, decimals Double. */
 public final class Json {
     private final String s;
     private int p;
@@ -64,7 +63,7 @@ public final class Json {
             }
         }
         if (c == '[') {
-            List<Object> l = new ArrayList<>();
+            Seq<Object> l = new Seq<>();
             p++;
             ws();
             if (peek(']')) return l;
@@ -177,14 +176,14 @@ public final class Json {
             double x = ((Number) v).doubleValue();
             b.append(Double.isNaN(x) || Double.isInfinite(x) ? "null" : Py.repr(x));
         } else if (v instanceof Number) b.append(v);
-        else if (v instanceof Map<?, ?> m) {
+        else if (v instanceof Dict<?, ?> m) {
             if (m.isEmpty()) {
                 b.append("{}");
                 return;
             }
             b.append('{');
             boolean first = true;
-            var keys = new ArrayList<Object>(m.keySet());
+            var keys = new Seq<Object>(m.keySet());
             if (sort) keys.sort((x, y) -> String.valueOf(x).compareTo(String.valueOf(y)));
             for (Object k : keys) {
                 if (!first) b.append(ind > 0 ? "," : ", ");

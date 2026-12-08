@@ -1,9 +1,11 @@
 package com.enterprisebuddy.agent;
 
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Json;
 import com.enterprisebuddy.util.Py;
 import com.enterprisebuddy.util.Web;
+
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,10 +16,6 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Deque;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -29,8 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AgentTest {
     private record Canned(int status, String body) {}
 
-    private final Deque<Canned> answers = new ArrayDeque<>();
-    private final List<D> requests = new ArrayList<>();
+    private final Seq<Canned> answers = new Seq<>();
+    private final Seq<D> requests = new Seq<>();
     private HttpServer api;
 
     @BeforeEach
@@ -38,7 +36,7 @@ class AgentTest {
         api = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         api.createContext("/v1/chat/completions", x -> {
             requests.add(Json.obj(new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
-            Canned c = answers.remove();
+            Canned c = answers.remove(0);
             byte[] b = c.body().getBytes(StandardCharsets.UTF_8);
             x.sendResponseHeaders(c.status(), b.length);
             x.getResponseBody().write(b);
@@ -55,7 +53,7 @@ class AgentTest {
     }
 
     private static String event(D delta, String finish) {
-        return "data: " + Json.dumps(D.of("choices", List.of(D.of("delta", delta, "finish_reason", finish)))) + "\n\n";
+        return "data: " + Json.dumps(D.of("choices", Seq.of(D.of("delta", delta, "finish_reason", finish)))) + "\n\n";
     }
 
     private static Canned say(String text) {
@@ -64,8 +62,8 @@ class AgentTest {
 
     private static Canned call(String name, String args) {
         int half = args.length() / 2;
-        return new Canned(200, event(D.of("tool_calls", List.of(D.of("index", 0, "id", "c1", "function", D.of("name", name, "arguments", args.substring(0, half))))), null)
-                + event(D.of("tool_calls", List.of(D.of("index", 0, "function", D.of("arguments", args.substring(half))))), null) + event(new D(), "tool_calls") + "data: [DONE]\n\n");
+        return new Canned(200, event(D.of("tool_calls", Seq.of(D.of("index", 0, "id", "c1", "function", D.of("name", name, "arguments", args.substring(0, half))))), null)
+                + event(D.of("tool_calls", Seq.of(D.of("index", 0, "function", D.of("arguments", args.substring(half))))), null) + event(new D(), "tool_calls") + "data: [DONE]\n\n");
     }
 
     private Agent.Outcome run(int turns) {
@@ -83,7 +81,7 @@ class AgentTest {
         answers.add(call("toolkit", "{\"command\": \"stock\"}"));
         answers.add(say("done"));
         assertEquals("done", run(5).last());
-        assertTrue(lastMessage().contains("[evidence] data/output/ops_findings.json"));
+        assertTrue(lastMessage().contains("[evidence] data/output/ops_findings.txt"));
     }
 
     @Test
@@ -98,7 +96,7 @@ class AgentTest {
 
     @Test
     void theLastTurnHasNoTools() {
-        answers.add(call("find_files", "{\"pattern\": \"data/sample/*.csv\"}"));
+        answers.add(call("find_files", "{\"pattern\": \"data/sample/*.txt\"}"));
         answers.add(say("final"));
         assertEquals("final", run(2).last());
         assertFalse(requests.get(1).containsKey("tools"));
@@ -129,14 +127,14 @@ class AgentTest {
         run.seen.append("revenue MYR 1,234.50");
         D plan = D.of("totals", D.of("budget_myr", "800.00"));
         assertTrue(Runs.numberCheck(run, plan, "You made RM1234.50 of MYR 800").b("ok"));
-        assertEquals(List.of("MYR 9.99"), Runs.numberCheck(run, plan, "It costs MYR 9.99").strs("unmatched"));
+        assertEquals(Seq.of("MYR 9.99"), Runs.numberCheck(run, plan, "It costs MYR 9.99").strs("unmatched"));
     }
 
     @Test
     void pricesOrdersFromTheMenuOnly() {
-        Assistant.Priced p = Assistant.price(List.of(D.of("item", "banana muffins", "qty", 3, "price", 0.01), D.of("item", "pizza", "qty", 1)), "campus-crumb");
+        Assistant.Priced p = Assistant.price(Seq.of(D.of("item", "banana muffins", "qty", 3, "price", 0.01), D.of("item", "pizza", "qty", 1)), "campus-crumb");
         assertEquals("15.00", p.total());
-        assertEquals(List.of("pizza"), p.unknown());
+        assertEquals(Seq.of("pizza"), p.unknown());
     }
 
     @Test
@@ -149,15 +147,15 @@ class AgentTest {
             assertEquals("create_post", Agent.missingJson("ilmu-glm-5.3", out, "JSON please", job).ds("app_actions").get(0).s("type"));
         }
         assertEquals("json_object", requests.get(1).d("response_format").s("type"));
-        assertEquals(List.of("system", "user", "assistant", "user"), requests.get(1).ds("messages").stream().map(m -> m.s("role")).toList());
+        assertEquals(Seq.of("system", "user", "assistant", "user"), requests.get(1).ds("messages").stream().map(m -> m.s("role")).toList());
     }
 
     @Test
     void museRetriesABusyServerButNotARefusal() throws IOException {
-        Deque<Canned> muse = new ArrayDeque<>(List.of(new Canned(503, "{}"), new Canned(200, "{\"data\": [{\"b64_json\": \"UklGRgAAAABXRUJQVlA4IA==\"}]}"), new Canned(401, "{}")));
+        Seq<Canned> muse = new Seq<>(Seq.of(new Canned(503, "{}"), new Canned(200, "{\"data\": [{\"b64_json\": \"UklGRgAAAABXRUJQVlA4IA==\"}]}"), new Canned(401, "{}")));
         api.createContext("/v1/images/generations", x -> {
             x.getRequestBody().readAllBytes();
-            Canned c = muse.remove();
+            Canned c = muse.remove(0);
             byte[] b = c.body().getBytes(StandardCharsets.UTF_8);
             x.sendResponseHeaders(c.status(), b.length);
             x.getResponseBody().write(b);
@@ -177,7 +175,7 @@ class AgentTest {
 
     @Test
     void neverFetchesPrivateAddresses() {
-        for (String u : List.of("http://127.0.0.1/", "http://localhost:8090/", "http://169.254.169.254/computeMetadata/v1/", "http://10.0.0.1/", "http://[::1]/", "file:///etc/passwd")) {
+        for (String u : Seq.of("http://127.0.0.1/", "http://localhost:8090/", "http://169.254.169.254/computeMetadata/v1/", "http://10.0.0.1/", "http://[::1]/", "file:///etc/passwd")) {
             assertThrows(IOException.class, () -> Web.requirePublic(URI.create(u)), u);
         }
     }

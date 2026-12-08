@@ -1,5 +1,8 @@
 package com.enterprisebuddy.util;
 
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.Pair;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,7 +14,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.Map;
 import java.util.regex.Matcher;
 
 /** Outgoing HTTP for public pages, with a guard against reaching the server's own network. */
@@ -47,7 +49,7 @@ public final class Web {
     }
 
     /** GETs a public page (or POSTs a form), following up to 5 redirects, each checked again. Non-2xx throws. */
-    public static Page fetch(String url, Map<String, String> headers, String form, int timeoutS, int maxBytes) throws IOException {
+    public static Page fetch(String url, Dict<String, String> headers, String form, int timeoutS, int maxBytes) throws IOException {
         URI u;
         try {
             u = URI.create(url.trim().replace(" ", "%20"));
@@ -87,13 +89,13 @@ public final class Web {
     }
 
     public static Page get(String url, int timeoutS, int maxBytes) throws IOException {
-        return fetch(url, Map.of("User-Agent", BROWSER_UA, "Accept-Language", "en-MY,en;q=0.9"), null, timeoutS, maxBytes);
+        return fetch(url, Dict.map("User-Agent", BROWSER_UA, "Accept-Language", "en-MY,en;q=0.9"), null, timeoutS, maxBytes);
     }
 
-    private static final Map<String, String> ENTITIES = Map.ofEntries(Map.entry("amp", "&"), Map.entry("lt", "<"), Map.entry("gt", ">"), Map.entry("quot", "\""),
-            Map.entry("apos", "'"), Map.entry("nbsp", " "), Map.entry("ndash", "–"), Map.entry("mdash", "—"), Map.entry("rsquo", "’"), Map.entry("lsquo", "‘"),
-            Map.entry("ldquo", "“"), Map.entry("rdquo", "”"), Map.entry("hellip", "…"), Map.entry("copy", "©"), Map.entry("reg", "®"), Map.entry("trade", "™"),
-            Map.entry("bull", "•"), Map.entry("middot", "·"), Map.entry("times", "×"), Map.entry("deg", "°"), Map.entry("eacute", "é"));
+    private static final Dict<String, String> ENTITIES = Dict.ofEntries(Pair.of("amp", "&"), Pair.of("lt", "<"), Pair.of("gt", ">"), Pair.of("quot", "\""),
+            Pair.of("apos", "'"), Pair.of("nbsp", " "), Pair.of("ndash", "–"), Pair.of("mdash", "—"), Pair.of("rsquo", "’"), Pair.of("lsquo", "‘"),
+            Pair.of("ldquo", "“"), Pair.of("rdquo", "”"), Pair.of("hellip", "…"), Pair.of("copy", "©"), Pair.of("reg", "®"), Pair.of("trade", "™"),
+            Pair.of("bull", "•"), Pair.of("middot", "·"), Pair.of("times", "×"), Pair.of("deg", "°"), Pair.of("eacute", "é"));
 
     public static String unescape(String t) {
         return Py.re("&(#[xX]?[0-9a-fA-F]{1,7}|[a-zA-Z]+);").matcher(t).replaceAll(m -> {

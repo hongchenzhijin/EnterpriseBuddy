@@ -1,15 +1,13 @@
 package com.enterprisebuddy.util;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import com.enterprisebuddy.arrays.Dict;
+import com.enterprisebuddy.arrays.Seq;
 
 /** An ordered JSON object with forgiving typed getters. Whole numbers are always Long, decimals always Double. */
-public class D extends LinkedHashMap<String, Object> {
+public class D extends Dict<String, Object> {
     public D() {}
 
-    public D(Map<String, ?> other) {
+    public D(Dict<String, ?> other) {
         if (other != null) other.forEach(this::put);
     }
 
@@ -91,38 +89,38 @@ public class D extends LinkedHashMap<String, Object> {
     }
 
     @SuppressWarnings("unchecked")
-    public List<Object> l(String k) {
-        return get(k) instanceof List<?> l ? (List<Object>) l : new ArrayList<>();
+    public Seq<Object> l(String k) {
+        return get(k) instanceof Seq<?> l ? (Seq<Object>) l : new Seq<>();
     }
 
     /** The nested list, created and attached when missing. */
     @SuppressWarnings("unchecked")
-    public List<Object> ll(String k) {
-        if (!(get(k) instanceof List<?>)) put(k, new ArrayList<>());
-        return (List<Object>) get(k);
+    public Seq<Object> ll(String k) {
+        if (!(get(k) instanceof Seq<?>)) put(k, new Seq<>());
+        return (Seq<Object>) get(k);
     }
 
     /** The nested list viewed as objects (for lists known to hold only objects). */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    public List<D> ds(String k) {
-        return (List) l(k);
+    public Seq<D> ds(String k) {
+        return (Seq) l(k);
     }
 
     /** Like ds(), created and attached when missing. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    public List<D> dds(String k) {
-        return (List) ll(k);
+    public Seq<D> dds(String k) {
+        return (Seq) ll(k);
     }
 
     /** Only the objects in a nested list that may hold anything (untrusted input). */
-    public List<D> onlyDicts(String k) {
-        List<D> out = new ArrayList<>();
+    public Seq<D> onlyDicts(String k) {
+        Seq<D> out = new Seq<>();
         for (Object o : l(k)) if (o instanceof D d) out.add(d);
         return out;
     }
 
-    public List<String> strs(String k) {
-        List<String> out = new ArrayList<>();
+    public Seq<String> strs(String k) {
+        Seq<String> out = new Seq<>();
         for (Object o : l(k)) out.add(Py.str(o));
         return out;
     }

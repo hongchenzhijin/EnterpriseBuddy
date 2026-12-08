@@ -1,5 +1,6 @@
 package com.enterprisebuddy.agent;
 
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.toolkit.Toolkit;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
@@ -13,12 +14,9 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.PathMatcher;
-import java.util.ArrayList;
 import java.util.Base64;
-import java.util.List;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
-import java.util.stream.Stream;
 
 /**
  * The agent loop: the ILMU model decides, Java runs its tools and hands back the results. The tools can only read: toolkit
@@ -27,7 +25,7 @@ import java.util.stream.Stream;
 public final class Agent {
     private Agent() {}
 
-    private static D tool(String name, String description, List<String> required, Object... props) {
+    private static D tool(String name, String description, Seq<String> required, Object... props) {
         return D.of("type", "function", "function", D.of("name", name, "description", description, "parameters",
                 D.of("type", "object", "properties", D.of(props), "required", required)));
     }
@@ -36,12 +34,12 @@ public final class Agent {
         return D.of("type", "string", "description", description);
     }
 
-    private static final List<D> LOCAL = List.of(
-            tool("toolkit", "Run one read-only Enterprise Buddy toolkit command and get its output.", List.of("command"), "command", text("The command exactly as documented, e.g. po list, or nearby \"Universiti Malaya, Kuala Lumpur\" --kind suppliers")),
-            tool("read_file", "Read a project text file.", List.of("path"), "path", text("Project path such as data/sample/menu.csv"), "offset", D.of("type", "integer", "description", "First line to read, from 1"), "limit", D.of("type", "integer", "description", "How many lines (default 400)")),
-            tool("find_files", "List project files matching a glob pattern.", List.of("pattern"), "pattern", text("For example data/output/*.md or data/**/*.csv")),
-            tool("search_files", "Find lines matching a regular expression in project text files.", List.of("pattern"), "pattern", text("Regular expression, case-insensitive"), "path", text("Folder or file to search (default data)")));
-    private static final D WEB = tool("read_web_page", "Read the visible text of one public web page.", List.of("url"), "url", text("Full https address"));
+    private static final Seq<D> LOCAL = Seq.of(
+            tool("toolkit", "Run one read-only Enterprise Buddy toolkit command and get its output.", Seq.of("command"), "command", text("The command exactly as documented, e.g. po list, or nearby \"Universiti Malaya, Kuala Lumpur\" --kind suppliers")),
+            tool("read_file", "Read a project text file.", Seq.of("path"), "path", text("Project path such as data/sample/menu.txt"), "offset", D.of("type", "integer", "description", "First line to read, from 1"), "limit", D.of("type", "integer", "description", "How many lines (default 400)")),
+            tool("find_files", "List project files matching a glob pattern.", Seq.of("pattern"), "pattern", text("For example data/output/*.txt or data/**/*.txt")),
+            tool("search_files", "Find lines matching a regular expression in project text files.", Seq.of("pattern"), "pattern", text("Regular expression, case-insensitive"), "path", text("Folder or file to search (default data)")));
+    private static final D WEB = tool("read_web_page", "Read the visible text of one public web page.", Seq.of("url"), "url", text("Full https address"));
 
     /** What happens during a job; called in order. */
     public interface Listener {
@@ -55,22 +53,22 @@ public final class Agent {
     public static final Listener SILENT = new Listener() {};
 
     /** Every text the model wrote, in order, how many model answers it took, and the whole conversation. */
-    public record Outcome(List<String> texts, int turns, List<D> messages) {
+    public record Outcome(Seq<String> texts, int turns, Seq<D> messages) {
         public String last() {
             return texts.isEmpty() ? "" : texts.get(texts.size() - 1);
         }
     }
 
     public static Outcome run(String model, String system, Object user, boolean web, int maxTurns, Ilmu.Job job, Listener on) {
-        List<D> messages = new ArrayList<>(), tools = new ArrayList<>(LOCAL);
+        Seq<D> messages = new Seq<>(), tools = new Seq<>(LOCAL);
         if (!system.isEmpty()) messages.add(D.of("role", "system", "content", system));
         messages.add(D.of("role", "user", "content", user));
         if (web) tools.add(WEB);
-        List<String> texts = new ArrayList<>();
+        Seq<String> texts = new Seq<>();
         for (int turn = 1; ; turn++) {
             boolean last = turn >= maxTurns;
             if (last) messages.add(D.of("role", "user", "content", "No more tool calls are possible. Write your final answer now, in the required format, from what you already have."));
-            Ilmu.Answer a = Ilmu.chat(model, messages, last ? List.of() : tools, job);
+            Ilmu.Answer a = Ilmu.chat(model, messages, last ? Seq.of() : tools, job);
             if (!a.text().isBlank()) {
                 texts.add(a.text());
                 on.say(a.text());
@@ -90,24 +88,24 @@ public final class Agent {
     /** One short answer with no tools. */
     public static String ask(Object prompt, int timeoutS) {
         try (Ilmu.Job job = new Ilmu.Job(timeoutS)) {
-            return Ilmu.chat(Ilmu.FAST_MODEL, List.of(D.of("role", "user", "content", prompt)), List.of(), job).text().trim();
+            return Ilmu.chat(Ilmu.FAST_MODEL, Seq.of(D.of("role", "user", "content", prompt)), Seq.of(), job).text().trim();
         }
     }
 
     /** One short answer that is a JSON object; asked twice before giving up with an empty one. */
     public static D askJson(Object prompt, int timeoutS) {
         try (Ilmu.Job job = new Ilmu.Job(timeoutS)) {
-            List<D> messages = List.of(D.of("role", "user", "content", prompt));
-            D out = jsonIn(Ilmu.chat(Ilmu.FAST_MODEL, messages, List.of(), true, job).text());
-            return out.isEmpty() ? jsonIn(Ilmu.chat(Ilmu.FAST_MODEL, messages, List.of(), true, job).text()) : out;
+            Seq<D> messages = Seq.of(D.of("role", "user", "content", prompt));
+            D out = jsonIn(Ilmu.chat(Ilmu.FAST_MODEL, messages, Seq.of(), true, job).text());
+            return out.isEmpty() ? jsonIn(Ilmu.chat(Ilmu.FAST_MODEL, messages, Seq.of(), true, job).text()) : out;
         }
     }
 
     /** The GLM models sometimes finish without the JSON they were told to write: asks for it in the same conversation. Empty when it still does not come. */
     static D missingJson(String model, Outcome out, String request, Ilmu.Job job) {
-        List<D> messages = new ArrayList<>(out.messages());
+        Seq<D> messages = new Seq<>(out.messages());
         messages.add(D.of("role", "user", "content", request));
-        return jsonIn(Ilmu.chat(model, messages, List.of(), true, job).text());
+        return jsonIn(Ilmu.chat(model, messages, Seq.of(), true, job).text());
     }
 
     /** The JSON object in an answer; empty when there is none. */
@@ -121,8 +119,8 @@ public final class Agent {
     }
 
     /** A prompt with pictures the model can look at. Only photos up to 5 MB are attached. */
-    public static Object withImages(String prompt, List<Path> files) {
-        List<Object> parts = new ArrayList<>(List.of(D.of("type", "text", "text", prompt)));
+    public static Object withImages(String prompt, Seq<Path> files) {
+        Seq<Object> parts = new Seq<>(Seq.of(D.of("type", "text", "text", prompt)));
         for (Path p : files) {
             String type = switch (p.toString().replaceAll(".*\\.", "").toLowerCase()) {
                 case "jpg", "jpeg" -> "jpeg";
@@ -153,7 +151,7 @@ public final class Agent {
         } catch (IllegalArgumentException e) {
             // answered below
         }
-        List<String> argv = List.of();
+        Seq<String> argv = Seq.of();
         if (in != null) {
             switch (name) {
                 case "toolkit" -> {
@@ -214,7 +212,7 @@ public final class Agent {
     /** Resolves a path the model asked for; only real files and folders under data/ and demo/ are readable. */
     private static Path allowed(String rel) throws IOException {
         String r = Py.sub("^(\\./|/)+", "", rel.replace('\\', '/').trim());
-        if (Py.full("(data|demo)(/.*)?", r) && !List.of(r.split("/")).contains("..")) {
+        if (Py.full("(data|demo)(/.*)?", r) && !Seq.of(r.split("/")).contains("..")) {
             Path p = Disk.path(r);
             Path base = Disk.path(r.startsWith("demo") ? "demo" : "data");
             if (!Files.exists(p)) throw new IOException("no such file: " + r);
@@ -227,26 +225,24 @@ public final class Agent {
         Path p = allowed(rel);
         if (Files.isDirectory(p)) return String.join("\n", find(rel.replaceAll("/+$", "") + "/*"));
         if (Files.size(p) > 5_000_000 || !isText(p)) return "This file is not readable text.";
-        List<String> lines = List.of(Disk.text(p).split("\n", -1));
+        Seq<String> lines = Seq.of(Disk.text(p).split("\n", -1));
         int from = Math.max(0, offset - 1), to = Math.min(lines.size(), from + Math.max(1, Math.min(limit, 2000)));
         return from >= lines.size() ? "(the file has only " + lines.size() + " lines)" : String.join("\n", lines.subList(from, to)) + (to < lines.size() ? "\n[" + (lines.size() - to) + " more lines]" : "");
     }
 
     private static boolean isText(Path p) {
-        return Py.search("(?i)\\.(csv|json|jsonl|md|txt|html|css|js|svg|ya?ml)$", p.toString());
+        return Py.search("(?i)\\.(txt|json|html|css|js|svg)$", p.toString());
     }
 
-    private static List<Path> files(Path under) throws IOException {
-        try (Stream<Path> s = Files.walk(under, 8)) {
-            return s.filter(Files::isRegularFile).sorted().toList();
-        }
+    private static Seq<Path> files(Path under) {
+        return Disk.walk(under);
     }
 
     private static String rel(Path p) {
         return (p.startsWith(Disk.home()) ? Disk.home() : Disk.ROOT).relativize(p).toString().replace('\\', '/');
     }
 
-    private static List<String> find(String pattern) throws IOException {
+    private static Seq<String> find(String pattern) throws IOException {
         String g = pattern.replace('\\', '/').replaceAll("^(\\./|/)+", "");
         Path base = allowed(g.startsWith("demo") ? "demo" : g.startsWith("data") ? "data" : "");
         PathMatcher m;
@@ -266,8 +262,8 @@ public final class Agent {
             throw new IOException("bad regular expression");
         }
         Path base = allowed(under);
-        List<String> out = new ArrayList<>();
-        for (Path f : Files.isDirectory(base) ? files(base) : List.of(base)) {
+        Seq<String> out = new Seq<>();
+        for (Path f : Files.isDirectory(base) ? files(base) : Seq.of(base)) {
             if (!isText(f) || Files.size(f) > 2_000_000) continue;
             int n = 0;
             for (String line : new String(Files.readAllBytes(f), StandardCharsets.UTF_8).split("\n")) {

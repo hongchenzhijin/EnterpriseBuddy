@@ -1,16 +1,15 @@
 package com.enterprisebuddy.console;
 
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Disk;
-import com.enterprisebuddy.util.Json;
+import com.enterprisebuddy.util.Lines;
 
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Supplier;
 
-/** The owner's app data: JSON files in data/workspace. Every read-modify-write runs under one re-entrant lock. */
+/** The owner's app data: .txt files in data/workspace. Every read-modify-write runs under one re-entrant lock. */
 public final class Store {
     private Store() {}
 
@@ -28,7 +27,7 @@ public final class Store {
 
     private static Object read(Path p) {
         try {
-            return Disk.exists(p) ? Json.parse(Disk.text(p)) : null;
+            return Disk.exists(p) ? Lines.read(Disk.text(p)) : null;
         } catch (UncheckedIOException | IllegalArgumentException e) {
             return null;
         }
@@ -46,12 +45,12 @@ public final class Store {
 
     /** The list of objects in a file; empty when missing. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    public static List<D> rows(String name) {
-        return read(file(name)) instanceof List<?> l ? (List) l : new ArrayList<>();
+    public static Seq<D> rows(String name) {
+        return read(file(name)) instanceof Seq<?> l ? (Seq) l : new Seq<>();
     }
 
     public static void write(Path p, Object value) {
-        Disk.write(p, Json.pretty(value));
+        Disk.save(p, value);
     }
 
     public static void write(String name, Object value) {

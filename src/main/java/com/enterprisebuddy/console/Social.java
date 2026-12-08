@@ -2,6 +2,8 @@ package com.enterprisebuddy.console;
 
 import com.enterprisebuddy.agent.Muse;
 import com.enterprisebuddy.agent.Runs;
+import com.enterprisebuddy.arrays.Bag;
+import com.enterprisebuddy.arrays.Seq;
 import com.enterprisebuddy.util.D;
 import com.enterprisebuddy.util.Py;
 import com.enterprisebuddy.util.Space;
@@ -9,12 +11,8 @@ import com.enterprisebuddy.util.Space;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -30,8 +28,8 @@ public final class Social {
     private static final int PLAN_AHEAD = 3, EVENT_DELAY_MIN = 30;
 
     // ------------------------------------------------------------ content plan (slots)
-    public static List<D> plan(String bid) {
-        List<D> out = new ArrayList<>(Automations.load().d("autopost_plan").ds(bid));
+    public static Seq<D> plan(String bid) {
+        Seq<D> out = new Seq<>(Automations.load().d("autopost_plan").ds(bid));
         out.sort(Comparator.comparing(s -> s.s("at")));
         return out;
     }
@@ -47,7 +45,7 @@ public final class Social {
 
     static D addSlot(String bid, String kind, OffsetDateTime at, String topic, String context, String reason, String ref) {
         return Automations.edit(d -> {
-            List<D> slots = d.dd("autopost_plan").dds(bid);
+            Seq<D> slots = d.dd("autopost_plan").dds(bid);
             if (!ref.isEmpty()) for (D x : slots) if (x.s("ref").equals(ref) && planned(x)) return x;
             D s = D.of("id", "PS" + Py.hex(6), "kind", kind, "at", Py.isoMin(at), "topic", cut(topic, 120), "context", cut(context, 600), "reason", cut(reason, 160), "ref", ref, "status", "planned", "created_at", Py.iso());
             slots.add(s);
@@ -66,17 +64,17 @@ public final class Social {
     }
 
     /** What to post about: the menu, else the items named in the business type. */
-    public static List<String> topics(String bid) {
-        List<String> menu = Settings.shopMenu(bid).stream().map(m -> m.s("item")).toList();
+    public static Seq<String> topics(String bid) {
+        Seq<String> menu = Settings.shopMenu(bid).stream().map(m -> m.s("item")).toList();
         if (!menu.isEmpty()) return menu;
         D b = Workspace.biz(bid);
         String[] parts = b.s("type").trim().split("\\s+[—–-]\\s+");
-        List<String> out = new ArrayList<>();
+        Seq<String> out = new Seq<>();
         for (String x : parts[parts.length > 1 ? 1 : 0].split(",|\\band\\b")) {
             String t = Py.rstrip(x.trim(), ".");
             if (!t.isEmpty() && out.size() < 6) out.add(t.substring(0, 1).toUpperCase(Locale.ROOT) + t.substring(1));
         }
-        return out.isEmpty() ? List.of(b.s("name", "Our products")) : out;
+        return out.isEmpty() ? Seq.of(b.s("name", "Our products")) : out;
     }
 
     private static void drop(String bid, java.util.function.Predicate<D> which) {
@@ -88,9 +86,9 @@ public final class Social {
         synchronized (Store.LOCK) {
             D cfg = Automations.autopost(bid);
             if (!cfg.b("enabled")) return;
-            List<String> tp = topics(bid);
+            Seq<String> tp = topics(bid);
             if (plan(bid).stream().anyMatch(s -> s.s("kind").equals("scheduled") && planned(s) && future(s) && !tp.contains(s.s("topic")))) drop(bid, s -> !tp.contains(s.s("topic")));
-            List<D> sl = plan(bid).stream().filter(s -> s.s("kind").equals("scheduled")).toList(), up = sl.stream().filter(s -> List.of("planned", "cancelled").contains(s.s("status")) && future(s)).toList();
+            Seq<D> sl = plan(bid).stream().filter(s -> s.s("kind").equals("scheduled")).toList(), up = sl.stream().filter(s -> Seq.of("planned", "cancelled").contains(s.s("status")) && future(s)).toList();
             if (up.size() >= PLAN_AHEAD) return;
             int step = Math.max(1, cfg.i("every_days"));
             OffsetDateTime now = Py.now(), t = Automations.at(now, cfg.s("time"), "12:30");
@@ -108,13 +106,13 @@ public final class Social {
         ensurePlan(bid);
     }
 
-    public static List<D> due(String bid) {
+    public static Seq<D> due(String bid) {
         return plan(bid).stream().filter(s -> planned(s) && !future(s)).toList();
     }
 
     // ------------------------------------------------------------ events and menu updates become posts
-    public static List<D> events(String bid) {
-        List<D> rows = new ArrayList<>(Automations.load().ds("events"));
+    public static Seq<D> events(String bid) {
+        Seq<D> rows = new Seq<>(Automations.load().ds("events"));
         rows.removeIf(e -> !bid.equals(Workspace.ALL) && !e.s("business_id").equals(bid));
         rows.sort(Comparator.comparing(e -> e.s("date") + e.s("time")));
         return rows;
@@ -145,9 +143,9 @@ public final class Social {
     }
 
     /** After the shop menu is saved: new items and price changes get an announcement slot. */
-    static void menuChanged(String bid, List<D> before, List<D> after) {
+    static void menuChanged(String bid, Seq<D> before, Seq<D> after) {
         if (!Automations.autopost(bid).b("enabled")) return;
-        Set<String> old = new HashSet<>(), now = new HashSet<>();
+        Bag<String> old = new Bag<>(), now = new Bag<>();
         for (D m : before) old.add(m.s("item").toLowerCase(Locale.ROOT));
         for (D m : after) {
             String key = m.s("item").toLowerCase(Locale.ROOT), price = Py.f2(m.f("price"));
@@ -164,8 +162,8 @@ public final class Social {
     private static final String[][] PALETTES = {{"#243b32", "#e6ece2", "#f2c14e"}, {"#7a2e2e", "#fbe9e7", "#f6bd60"}, {"#1d4e89", "#e5eefa", "#f9c74f"}, {"#5b3a29", "#f6efe6", "#e9a03b"},
             {"#2d6a4f", "#e9f5ee", "#ffb703"}, {"#3d2c8d", "#ece9fb", "#f4a261"}};
 
-    private static List<String> wrap(String text, int chars, int max) {
-        List<String> lines = new ArrayList<>();
+    private static Seq<String> wrap(String text, int chars, int max) {
+        Seq<String> lines = new Seq<>();
         String cur = "";
         for (String w : Py.words(text)) {
             if (!cur.isEmpty() && cur.length() + 1 + w.length() > chars) {
@@ -205,7 +203,7 @@ public final class Social {
         return s + "</svg>";
     }
 
-    /** Enough for Muse to retry; a button press must answer within Firebase Hosting's 60 seconds. */
+    /** Enough for Muse to retry; a button press must answer within a minute. */
     public static final int DRAW_S = 150, DRAW_CLICK_S = 50;
 
     /** Saves the picture for a post: a photo drawn by Muse, or the branded poster when Muse is off or fails. Slow: never call it while holding a lock. */
@@ -235,7 +233,7 @@ public final class Social {
     }
 
     /** Draws the pictures for the create_post actions before they run, all at the same time, and notes each one in its action. */
-    public static void drawFor(String bid, List<D> actions, int timeoutS) {
+    public static void drawFor(String bid, Seq<D> actions, int timeoutS) {
         try (ExecutorService each = Executors.newVirtualThreadPerTaskExecutor()) {
             for (D a : actions) {
                 a.remove("_image");
@@ -251,9 +249,9 @@ public final class Social {
     }
 
     /** "#tag" strings from a list or a line of text. */
-    public static List<String> hashtags(Object v) {
-        List<String> out = new ArrayList<>();
-        for (Object t : v instanceof List<?> l ? l : Py.words(Py.s(v))) if (!Py.s(t).isBlank() && out.size() < 15) out.add(Py.s(t).startsWith("#") ? Py.s(t) : "#" + Py.s(t));
+    public static Seq<String> hashtags(Object v) {
+        Seq<String> out = new Seq<>();
+        for (Object t : v instanceof Seq<?> l ? l : Py.words(Py.s(v))) if (!Py.s(t).isBlank() && out.size() < 15) out.add(Py.s(t).startsWith("#") ? Py.s(t) : "#" + Py.s(t));
         return out;
     }
 
@@ -266,7 +264,7 @@ public final class Social {
         if (at != null && !at.isAfter(Py.now())) at = null;
         D img = spec.d("_image");
         if (img.isEmpty()) throw new IllegalStateException("The picture for this post could not be saved. Try again.");
-        D post = Automations.addPost(D.of("business_id", bid, "media_ids", List.of(img.s("id")), "caption", caption, "hashtags", hashtags(spec.get("hashtags")), "platforms", Automations.platforms(spec.l("platforms")),
+        D post = Automations.addPost(D.of("business_id", bid, "media_ids", Seq.of(img.s("id")), "caption", caption, "hashtags", hashtags(spec.get("hashtags")), "platforms", Automations.platforms(spec.l("platforms")),
                 "topic", topic, "from_chat", true, "scheduled_for", at == null ? null : Py.iso(at)));
         return D.of("post", post, "image", "/files/" + img.s("file"), "image_source", img.s("image_source"));
     }
@@ -280,7 +278,7 @@ public final class Social {
     }
 
     // ------------------------------------------------------------ calendar
-    private static void add(List<D> out, D b, String when, String kind, String title, String time, String status, String ref, String tab) {
+    private static void add(Seq<D> out, D b, String when, String kind, String title, String time, String status, String ref, String tab) {
         if (when.isEmpty()) return;
         out.add(D.of("date", cut(when, 10), "time", cut(time, 5), "kind", kind, "title", cut(title, 120), "status", status, "ref", ref, "tab", tab, "business_id", b.s("id"), "business", b.s("name")));
     }
@@ -290,8 +288,8 @@ public final class Social {
     }
 
     /** Every dated thing in one list. */
-    public static List<D> calendar(String bid) {
-        List<D> out = new ArrayList<>();
+    public static Seq<D> calendar(String bid) {
+        Seq<D> out = new Seq<>();
         D a = Automations.load();
         for (D b : Workspace.businesses()) {
             String id = b.s("id");

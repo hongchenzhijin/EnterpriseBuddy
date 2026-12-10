@@ -4,6 +4,7 @@ Enterprise Buddy is an AI operations partner for students and small businesses i
 
 - **Try it online:** https://enterprise-buddy.web.app
 - **Run it on your computer:** [download EnterpriseBuddy-windows.zip](https://github.com/hongchenzhijin/EnterpriseBuddy/releases/latest/download/EnterpriseBuddy-windows.zip) and follow the steps below
+- **Report:** 'G16_T5_EnterpriseBuddy.pdf' is in the root folder
 
 ## Run it on your computer
 
